@@ -378,7 +378,7 @@ h1 { font-size: 1.7rem !important; font-weight: 780; letter-spacing: -0.03em; }
 [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"] { background: var(--hh-accent-soft); color: var(--hh-accent); }
 [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover { background: var(--hh-accent-soft); }
 [data-testid="stSidebar"] [data-testid^="stBaseButton"] { margin-bottom: 0.5rem; }
-[class*="st-key-tabbar"], .st-key-fab { display: none; }
+[class*="st-key-tabbar"] { display: none; }
 @media (min-width: 801px) {
   [data-testid="stSidebar"] { display: block; }
   [data-testid="stSidebarCollapseButton"] { display: none; }
@@ -393,11 +393,11 @@ h1 { font-size: 1.7rem !important; font-weight: 780; letter-spacing: -0.03em; }
     padding: 0.15rem 0; border-radius: 14px; text-decoration: none; text-align: center; }
   [class*="st-key-tabbar"] a p { font-size: 0.6rem; font-weight: 650; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   [class*="st-key-tabbar"] a[aria-current="page"] { background: var(--hh-accent-soft); color: var(--hh-accent); }
-  .st-key-fab { display: block; position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1.1rem + env(safe-area-inset-bottom));
-    z-index: 1000; width: 3.5rem; }
-  .st-key-fab [data-testid^="stBaseButton"] { width: 3.5rem; height: 3.5rem; min-height: 3.5rem; border-radius: 50%; padding: 0;
-    background: var(--hh-accent); color: var(--hh-on-accent); border: 0; box-shadow: 0 14px 26px -10px var(--hh-accent); }
-  .st-key-fab [data-testid^="stBaseButton"] span { font-size: 1.9rem; }
+  [class*="st-key-tabbar"] [data-testid="stElementContainer"]:has([class*="st-key-rail_add"]),
+  [class*="st-key-tabbar"] .st-key-rail_add { display: flex; justify-content: center; margin-bottom: 0.45rem; }
+  [class*="st-key-tabbar"] .st-key-rail_add [data-testid^="stBaseButton"] { width: 2.7rem; height: 2.7rem; min-height: 2.7rem; border-radius: 50%; padding: 0;
+    background: var(--hh-accent); color: var(--hh-on-accent); border: 0; box-shadow: 0 8px 16px -8px var(--hh-accent); }
+  [class*="st-key-tabbar"] .st-key-rail_add [data-testid^="stBaseButton"] span { font-size: 1.6rem; }
   .block-container { padding-right: calc(4.4rem + env(safe-area-inset-right)) !important; padding-left: max(0.8rem, env(safe-area-inset-left)) !important;
     padding-bottom: 7rem !important; padding-top: 3.2rem !important; }
   [class*="st-key-undo_bar"] { right: 4.6rem !important; left: 0.6rem !important; width: auto !important; margin: 0 !important; }

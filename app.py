@@ -34,7 +34,7 @@ def _nav_links(pages: dict[str, st.Page]) -> None:
 
 
 def _chrome(pages: dict[str, st.Page]) -> None:
-    """Desktop: left sidebar. Phone: slim rail (same 5 items) + a round "+" button (FAB).
+    """Desktop: left sidebar. Phone: slim rail (same 5 items) with a round "+" at its top.
 
     CSS decides which is visible; both exist in the DOM. Only one "+" can be clicked per run.
     """
@@ -44,10 +44,9 @@ def _chrome(pages: dict[str, st.Page]) -> None:
                              width="stretch", help="Quick add")
         _nav_links(pages)
     with st.container(key="tabbar"):
+        add_rail = st.button("", icon=":material/add:", key="rail_add", help="Quick add")
         _nav_links(pages)
-    with st.container(key="fab"):
-        add_fab = st.button("", icon=":material/add:", key="fab_add", help="Quick add")
-    if add_side or add_fab:
+    if add_side or add_rail:
         repo, me = state.current_repo(), state.current_user()
         if repo is not None and me is not None:
             quick_dialog.quick_add(repo, me)
