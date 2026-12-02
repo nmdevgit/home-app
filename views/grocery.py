@@ -1,47 +1,118 @@
-"""Grocery list: quick add, aisle sections, frequent chips, saved lists, edit, archive."""
+"""Grocery, Woolworths-style: browse by aisle (product cards), a trolley view, multi-add."""
 from __future__ import annotations
+
+import re
 
 import streamlit as st
 
 from core import rules
 from core.errors import RepositoryError
 from core.quickadd import parse_quick_grocery
-from core.repo import GroceryItem, Repository, Template
+from core.repo import GroceryItem, Repository
 from ui import state, theme
-from ui.common import confirm_delete, friendly, load, run, run_value, set_undo, show_flash
-from ui.grouping import CATEGORY_ORDER, group_grocery
+from ui.common import (
+    confirm_delete,
+    friendly,
+    gkey,
+    load,
+    run,
+    set_undo,
+    show_flash,
+    version,
+)
+from ui.grouping import CATEGORY_ORDER
 from ui.money import format_cents, parse_cents
 
 LIMIT = 300
+VIEW_KEY = "g_view"
+CATS: tuple[tuple[str, str, str], ...] = (
+    ("all", "All", ":material/apps:"),
+    ("produce", "Fruit & veg", ":material/nutrition:"),
+    ("dairy", "Dairy", ":material/egg:"),
+    ("meat", "Meat", ":material/set_meal:"),
+    ("bakery", "Bakery", ":material/bakery_dining:"),
+    ("pantry", "Pantry", ":material/kitchen:"),
+    ("frozen", "Frozen", ":material/ac_unit:"),
+    ("drinks", "Drinks", ":material/local_cafe:"),
+    ("household", "Household", ":material/cleaning_services:"),
+    ("other", "Other", ":material/category:"),
+)
+_CAT_LABEL = {key: f"{icon} {label}" for key, label, icon in CATS}
+_CAT_NAME = {key: label for key, label, _ in CATS}
+_COUNT = re.compile(r"^\d{1,2}$")
 
 
-def _add(repo: Repository) -> None:
-    text = str(st.session_state.get("g_name", "")).strip()
-    if not text:
-        return
-    try:
-        parsed = parse_quick_grocery(text)
-    except (RepositoryError, ValueError) as exc:
-        st.session_state["_flash"] = [("error", f"Could not read that: {exc}")]
-        return
-    # Adding is never blocked: an identical active item just gets another line.
-    try:
-        dupe = any(i.name.lower() == parsed.name.lower() and not i.checked
-                   for i in repo.list_grocery(limit=LIMIT))
-    except RepositoryError:
-        dupe = False
-    note = f"Added {parsed.name}."
-    if dupe:
-        note = f"Added {parsed.name} (already on the list, added another)."
-    if run(repo.add_grocery, parsed.name, parsed.quantity, parsed.category, ok=note):
-        st.session_state["g_name"] = ""
-
-
+# ---- pure helpers -------------------------------------------------------------------------
 def cart_stats(items: list[GroceryItem]) -> tuple[int, int, int]:
     """(in-cart count, total cents of priced in-cart items, in-cart items without a price)."""
     cart = [i for i in items if i.checked]
     missing = sum(i.price_cents is None for i in cart)
     return len(cart), rules.cart_total_cents(items), missing
+
+
+def qty_of(item: GroceryItem) -> int | None:
+    """Quantity as a stepper count: '' -> 1, '3' -> 3, anything else ('500g') -> None."""
+    text = item.quantity.strip()
+    if not text:
+        return 1
+    return int(text) if _COUNT.match(text) and int(text) > 0 else None
+
+
+def split_items(text: str) -> list[str]:
+    """'milk, bread\neggs' -> ['milk', 'bread', 'eggs'] (blank pieces dropped, max 30)."""
+    return [p.strip() for p in re.split(r"[,\n;]+", text) if p.strip()][:30]
+
+
+# ---- callbacks (each mutates the repo; the next run re-queries) -------------------------------
+def _add_many(repo: Repository, key: str) -> None:
+    pieces = split_items(str(st.session_state.get(key, "")))
+    if not pieces:
+        return
+    added = 0
+    for piece in pieces:
+        parsed = parse_quick_grocery(piece)
+        if run(repo.add_grocery, parsed.name, parsed.quantity, parsed.category):
+            added += 1
+    if added:
+        st.session_state["_flash"] = [("ok", f"Added {added} item{'s' if added != 1 else ''}.")]
+
+
+def _add_one(repo: Repository, text: str) -> None:
+    parsed = parse_quick_grocery(text)
+    run(repo.add_grocery, parsed.name, parsed.quantity, parsed.category,
+        ok=f"Added {parsed.name}.")
+
+
+def _to_trolley(repo: Repository, item_id: str) -> None:
+    run(repo.set_grocery_checked, item_id, True)
+
+
+def _out_of_trolley(repo: Repository, item_id: str) -> None:
+    run(repo.set_grocery_checked, item_id, False)
+
+
+def _step(repo: Repository, item: GroceryItem, delta: int) -> None:
+    n = (qty_of(item) or 1) + delta
+    if n < 1:
+        run(repo.set_grocery_checked, item.id, False)
+        return
+    run(repo.update_grocery, item.id, quantity=str(n))
+
+
+def _readd(repo: Repository, key: str) -> None:
+    """Frequently-bought pill: put it on the list and straight into the trolley."""
+    picked = st.session_state.get(key)
+    if not picked:
+        return
+    cats = st.session_state.get("g_freq_cats", {})
+    try:
+        item = repo.add_grocery(picked, "", cats.get(picked, "other"))
+        repo.set_grocery_checked(item.id, True)
+    except RepositoryError as exc:
+        st.session_state["_flash"] = [("error", friendly(exc))]
+    else:
+        st.session_state["_flash"] = [("ok", f"{picked} added to the trolley.")]
+    st.session_state[key] = None
 
 
 def _set_price(repo: Repository, item_id: str, key: str) -> None:
@@ -54,29 +125,12 @@ def _set_price(repo: Repository, item_id: str, key: str) -> None:
     run(repo.set_grocery_price, item_id, cents)
 
 
-def _cart_bar(items: list[GroceryItem]) -> None:
-    count, total, missing = cart_stats(items)
-    if not count:
-        return
-    extra = f" <span>{missing} without price</span>" if missing else ""
-    plural = "item" if count == 1 else "items"
-    with st.container(key="cartbar"):
-        st.markdown(f'<div class="hh-cart"><b>In cart: {count} {plural}</b>'
-                    f'<em>{format_cents(total)}</em>{extra}</div>', unsafe_allow_html=True)
+def _show_trolley() -> None:
+    st.session_state[VIEW_KEY] = "Trolley"
 
 
-def _readd(repo: Repository, key: str) -> None:
-    """Frequent-chip callback: key holds 'name' from the pills widget."""
-    picked = st.session_state.get(key)
-    if not picked:
-        return
-    cats = st.session_state.get("g_freq_cats", {})
-    run(repo.add_grocery, picked, "", cats.get(picked, "other"), ok=f"Added {picked}.")
-    st.session_state[key] = None
-
-
-def _toggle(repo: Repository, item: GroceryItem, key: str) -> None:
-    run(repo.set_grocery_checked, item.id, bool(st.session_state.get(key)))
+def _show_shop() -> None:
+    st.session_state[VIEW_KEY] = "Shop"
 
 
 def _archive_checked(repo: Repository) -> None:
@@ -84,24 +138,56 @@ def _archive_checked(repo: Repository) -> None:
         ids = [i.id for i in repo.list_grocery(limit=LIMIT) if i.checked]
     except RepositoryError:
         ids = []
-    if run(repo.archive_checked_grocery, ok="Archived checked items. You can restore them."):
+    if run(repo.archive_checked_grocery, ok="Done shopping. Trolley archived (you can undo)."):
         set_undo("grocery", ids, f"{len(ids)} grocery item(s)")
 
 
-def _save(repo: Repository, item_id: str) -> None:
-    get = st.session_state.get
-    run(repo.update_grocery, item_id, name=get(f"ge_{item_id}_n", ""),
-        quantity=get(f"ge_{item_id}_q", ""), category=get(f"ge_{item_id}_c", "other"),
-        ok="Item saved.")
-
-
-def _add_saved(repo: Repository) -> None:
-    template_id = st.session_state.get("g_tpl")
-    if not template_id:
+def _clear_trolley(repo: Repository) -> None:
+    try:
+        for item in repo.list_grocery(limit=LIMIT):
+            if item.checked:
+                repo.set_grocery_checked(item.id, False)
+    except RepositoryError as exc:
+        st.session_state["_flash"] = [("error", friendly(exc))]
         return
-    count = run_value(repo.template_to_grocery, template_id)
-    if count is not None:
-        st.session_state["_flash"] = [("ok", f"Added {count} item(s) from the saved list.")]
+    st.session_state["_flash"] = [("ok", "Everything is back on the list.")]
+
+
+def _save(repo: Repository, item_id: str, key: str) -> None:
+    get = st.session_state.get
+    run(repo.update_grocery, item_id, name=get(f"{key}_n", ""),
+        quantity=get(f"{key}_q", ""), category=get(f"{key}_c", "other"), ok="Item saved.")
+
+
+# ---- shop (browse) view -----------------------------------------------------------------------
+def _stepper(repo: Repository, item: GroceryItem) -> None:
+    qty = qty_of(item)
+    if qty is None:  # a free-text quantity like "500g": just allow taking it out again
+        st.button("In trolley", icon=":material/check:", key=f"gp_x_{item.id}",
+                  on_click=_out_of_trolley, args=(repo, item.id), width="stretch")
+        return
+    minus, mid, plus = st.columns([1, 1, 1], vertical_alignment="center", gap="small")
+    minus.button("", icon=":material/remove:", key=f"gp_m_{item.id}", on_click=_step,
+                 args=(repo, item, -1), width="stretch", help="One less")
+    mid.markdown(f"<div class='hh-qty'>{qty}</div>", unsafe_allow_html=True)
+    plus.button("", icon=":material/add:", key=f"gp_p_{item.id}", on_click=_step,
+                args=(repo, item, 1), width="stretch", help="One more")
+
+
+def _product(repo: Repository, item: GroceryItem) -> None:
+    suffix = "__in" if item.checked else ""
+    with st.container(key=f"pcard_{item.id}{suffix}"):
+        st.markdown(f"**{item.name}**")
+        sub = [item.quantity] if item.quantity else []
+        sub.append(_CAT_NAME.get(item.category, "Other"))
+        st.caption(" · ".join(sub))
+        if item.price_cents is not None:
+            st.markdown(f"**{format_cents(item.price_cents)}**")
+        if item.checked:
+            _stepper(repo, item)
+        else:
+            st.button("", icon=":material/add:", key=f"gp_a_{item.id}", on_click=_to_trolley,
+                      args=(repo, item.id), width="stretch", help="Add to trolley")
 
 
 def _frequent(repo: Repository) -> None:
@@ -113,61 +199,121 @@ def _frequent(repo: Repository) -> None:
     if not freq:
         return
     st.session_state["g_freq_cats"] = {name: cat for name, cat in freq}
-    st.pills("Frequent items", [name for name, _ in freq], key="g_freq", selection_mode="single",
-             on_change=_readd, args=(repo, "g_freq"))
-
-
-def _saved_lists(repo: Repository) -> None:
-    templates: list[Template] = load(lambda: repo.list_templates("shopping", limit=50))
-    if not templates:
-        return
-    with st.expander("Add a saved list", icon=":material/playlist_add:"):
-        names = {t.id: t.name for t in templates}
-        st.selectbox("Saved list", list(names), format_func=names.get, key="g_tpl")
-        st.button("Add to grocery list", on_click=_add_saved, args=(repo,),
-                  width="stretch", key="g_tpl_add")
+    theme.section("Frequently bought")
+    with st.container(key="g_freqrow"):
+        st.pills("Frequently bought", [name for name, _ in freq], key="g_freq",
+                 selection_mode="single", label_visibility="collapsed",
+                 on_change=_readd, args=(repo, "g_freq"))
 
 
 def _edit(repo: Repository, item: GroceryItem) -> None:
-    key = f"ge_{item.id}"
+    key = f"ge_{item.id}_{version(item.name, item.quantity, item.category)}"
     st.text_input("Name", value=item.name, key=f"{key}_n")
     st.text_input("Quantity", value=item.quantity, key=f"{key}_q")
     st.selectbox("Aisle", CATEGORY_ORDER, index=CATEGORY_ORDER.index(item.category),
-                 format_func=str.title, key=f"{key}_c")
+                 format_func=_CAT_NAME.get, key=f"{key}_c")
     st.button("Save", key=f"{key}_s", type="primary", on_click=_save,
-              args=(repo, item.id), width="stretch")
+              args=(repo, item.id, key), width="stretch")
     confirm_delete(f"gro_{item.id}", repo.delete_grocery, item.id, what=item.name,
                    ok="Item deleted.")
 
 
-def _item_row(repo: Repository, item: GroceryItem) -> None:
-    key = f"g_chk_{item.id}"
-    label = f"{item.name} ({item.quantity})" if item.quantity else item.name
-    if not item.checked:
-        st.checkbox(label, value=False, key=key, on_change=_toggle, args=(repo, item, key))
+def _cart_bar(items: list[GroceryItem]) -> None:
+    count, total, missing = cart_stats(items)
+    if not count:
         return
-    with st.container(key=f"prow_{item.id}"):
-        left, right = st.columns([3, 2], vertical_alignment="center")
-        with left:
-            st.checkbox(f"~~{label}~~", value=True, key=key, on_change=_toggle,
-                        args=(repo, item, key))
-        with right:
-            pkey = f"g_price_{item.id}"
-            start = "" if item.price_cents is None else f"{item.price_cents / 100:.2f}"
-            st.text_input("Price", value=start, key=pkey, placeholder="$ price",
-                          label_visibility="collapsed", on_change=_set_price,
-                          args=(repo, item.id, pkey))
+    extra = f" · {missing} without price" if missing else ""
+    plural = "item" if count == 1 else "items"
+    with st.container(key="cartbar"):
+        left, right = st.columns([3, 2], vertical_alignment="center", gap="small")
+        left.markdown(f"**{count} {plural}** · {format_cents(total)}{extra}")
+        right.button("Trolley", icon=":material/shopping_cart:", key="g_open_trolley",
+                     type="primary", on_click=_show_trolley, width="stretch")
 
 
-def _aisle(repo: Repository, category: str, group: list[GroceryItem]) -> None:
-    theme.section(category.title(), sum(not i.checked for i in group))
-    with st.container(key=f"card_aisle_{category}"):
-        for item in group:
-            _item_row(repo, item)
-        with st.expander("Edit items"):
-            for item in group:
+def _shop(repo: Repository, items: list[GroceryItem]) -> None:
+    query = st.text_input("Search the list", key="g_q", placeholder="Search your list",
+                          icon=":material/search:", label_visibility="collapsed")
+    with st.container(key="g_cats"):
+        cat = st.pills("Aisle", [c[0] for c in CATS], default="all", key="g_cat",
+                       selection_mode="single", format_func=_CAT_LABEL.get,
+                       label_visibility="collapsed") or "all"
+    _frequent(repo)
+    needle = query.strip().lower()
+    shown = [i for i in items
+             if (cat == "all" or i.category == cat) and needle in i.name.lower()]
+    shown.sort(key=lambda i: (i.checked, CATEGORY_ORDER.index(i.category), i.created_at))
+    theme.section("Your list", len(shown))
+    if shown:
+        with st.container(horizontal=True, key="pgrid"):
+            for item in shown:
+                _product(repo, item)
+    elif needle:
+        theme.empty("Not on your list", f"Add '{query.strip()[:40]}' below.")
+        st.button(f"Add {query.strip()[:40]}", icon=":material/add:", type="primary",
+                  key="g_add_query", on_click=_add_one, args=(repo, query.strip()),
+                  width="stretch")
+    else:
+        theme.empty("Nothing here yet", "Add items below, or pick from Frequently bought.")
+    form_key = gkey("g", "g_names")
+    with st.expander("Add items (several at once)", icon=":material/playlist_add:",
+                     expanded=not items):
+        with st.form(f"form_{form_key}", border=False, clear_on_submit=True):
+            st.text_area("Items", key=form_key, height=90, label_visibility="collapsed",
+                         placeholder="milk, 2 bread, 500g mince\n(commas or new lines)")
+            st.form_submit_button("Add to list", type="primary", icon=":material/add:",
+                                  width="stretch", on_click=_add_many, args=(repo, form_key))
+    if items:
+        with st.expander("Edit or delete items", icon=":material/edit:"):
+            for item in items:
                 st.caption(item.name)
                 _edit(repo, item)
+    _cart_bar(items)
+    st.markdown('<div class="hh-cart-spacer">&nbsp;</div>', unsafe_allow_html=True)
+
+
+# ---- trolley view -----------------------------------------------------------------------------
+def _trolley_row(repo: Repository, item: GroceryItem) -> None:
+    with st.container(key=f"trow_{item.id}"):
+        top, rm = st.columns([5, 1], vertical_alignment="center", gap="small")
+        label = f"**{item.name}**" + (f"  \n{item.quantity}" if qty_of(item) is None else "")
+        top.markdown(label)
+        rm.button("", icon=":material/close:", key=f"gt_rm_{item.id}", help="Remove from trolley",
+                  on_click=_out_of_trolley, args=(repo, item.id), width="stretch")
+        step, price = st.columns([3, 2], vertical_alignment="center", gap="small")
+        with step:
+            if qty_of(item) is not None:
+                _stepper(repo, item)
+        pkey = f"g_price_{item.id}_{item.price_cents}"
+        start = "" if item.price_cents is None else f"{item.price_cents / 100:.2f}"
+        price.text_input("Price", value=start, key=pkey, placeholder="$ price",
+                         label_visibility="collapsed", on_change=_set_price,
+                         args=(repo, item.id, pkey))
+
+
+def _trolley(repo: Repository, items: list[GroceryItem]) -> None:
+    cart = [i for i in items if i.checked]
+    count, total, missing = cart_stats(items)
+    st.button("Keep shopping", icon=":material/arrow_back:", key="g_back", on_click=_show_shop)
+    if not cart:
+        theme.empty("Your trolley is empty", "Tap + on an item in Shop to add it.")
+        return
+    plural = "item" if count == 1 else "items"
+    extra = f", {missing} without price" if missing else ""
+    with st.container(key="card_trolley_total"):
+        st.markdown(f"**{count} {plural}**{extra}")
+        theme.html_block(f'<div class="hh-total">{theme.esc(format_cents(total))}</div>')
+    for item in cart:
+        _trolley_row(repo, item)
+    st.button("Done shopping", icon=":material/check_circle:", type="primary", key="g_done",
+              on_click=_archive_checked, args=(repo,), width="stretch",
+              help="Archives everything in the trolley (undo is offered).")
+    st.button("Put everything back", icon=":material/undo:", key="g_clear",
+              on_click=_clear_trolley, args=(repo,), width="stretch")
+    confirm_delete("gro_checked", repo.delete_checked_grocery,
+                   what=f"all {count} trolley items", ok="Deleted trolley items.",
+                   label="Delete trolley items")
+    st.markdown('<div class="hh-cart-spacer">&nbsp;</div>', unsafe_allow_html=True)
 
 
 def render() -> None:
@@ -176,30 +322,13 @@ def render() -> None:
         return
     st.title("Grocery")
     show_flash()
-    with st.form("grocery_add", clear_on_submit=False, border=False):
-        st.text_input("Add item", key="g_name", placeholder="2 milk, bread, 500g mince",
-                      label_visibility="collapsed")
-        st.form_submit_button("Add", type="primary", icon=":material/add:",
-                              width="stretch", on_click=_add, args=(repo,))
-    _frequent(repo)
-    _saved_lists(repo)
     items: list[GroceryItem] = load(lambda: repo.list_grocery(limit=LIMIT))
-    if not items:
-        theme.empty("The list is empty", "Type an item above, or add a saved list.")
-        return
-    to_buy = sum(not i.checked for i in items)
-    theme.pills(theme.badge(f"{to_buy} to buy", "accent"),
-                theme.badge(f"{len(items) - to_buy} in the trolley", "ok"))
-    for category, group in group_grocery(items).items():
-        _aisle(repo, category, group)
-    _cart_bar(items)
-    if any(i.checked for i in items):
-        count, total, _ = cart_stats(items)
-        worth = f" ({count} in cart, {format_cents(total)})"
-        st.button("Archive checked", icon=":material/inventory_2:", on_click=_archive_checked,
-                  args=(repo,), width="stretch",
-                  help=f"Archive{worth}. Restore from Undo or the Archive page.")
-        confirm_delete("gro_checked", repo.delete_checked_grocery,
-                       what=f"all checked items{worth}",
-                       ok="Deleted checked items.", label="Delete checked")
-        st.markdown('<div class="hh-cart-spacer">&nbsp;</div>', unsafe_allow_html=True)
+    count = sum(i.checked for i in items)
+    st.segmented_control(
+        "View", ["Shop", "Trolley"], default="Shop", key=VIEW_KEY, width="stretch",
+        label_visibility="collapsed",
+        format_func=lambda v: v if v == "Shop" else f":material/shopping_cart: Trolley ({count})")
+    if st.session_state.get(VIEW_KEY) == "Trolley":
+        _trolley(repo, items)
+    else:
+        _shop(repo, items)

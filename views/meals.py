@@ -7,7 +7,18 @@ import streamlit as st
 
 from core.repo import Meal, Repository
 from ui import state, theme
-from ui.common import archive_item, confirm_delete, load, run, run_value, show_flash, today
+from ui.common import (
+    archive_item,
+    bump,
+    confirm_delete,
+    gkey,
+    load,
+    run,
+    run_value,
+    show_flash,
+    today,
+    version,
+)
 from ui.grouping import week_start
 
 SLOTS = ("breakfast", "lunch", "dinner")
@@ -24,22 +35,19 @@ def _this_week() -> None:
 
 def _add(repo: Repository) -> None:
     get = st.session_state.get
-    day = get("m_day")
+    day = get(gkey("m", "m_day"))
     if not isinstance(day, date):
         st.session_state["_flash"] = [("error", "Pick a day.")]
         return
-    ok = run(repo.add_meal, day, get("m_title", ""), get("m_ing", ""), get("m_slot", "dinner"),
-             ok="Meal added.")
-    if ok:
-        st.session_state["m_title"] = ""
-        st.session_state["m_ing"] = ""
+    if run(repo.add_meal, day, get(gkey("m", "m_title"), ""), get(gkey("m", "m_ing"), ""),
+           get(gkey("m", "m_slot"), "dinner"), ok="Meal added."):
+        bump("m")
 
 
-def _save(repo: Repository, meal_id: str) -> None:
+def _save(repo: Repository, meal_id: str, key: str) -> None:
     get = st.session_state.get
-    run(repo.update_meal, meal_id, title=get(f"me_{meal_id}_t", ""),
-        ingredients=get(f"me_{meal_id}_i", ""), slot=get(f"me_{meal_id}_s", "dinner"),
-        ok="Meal saved.")
+    run(repo.update_meal, meal_id, title=get(f"{key}_t", ""),
+        ingredients=get(f"{key}_i", ""), slot=get(f"{key}_s", "dinner"), ok="Meal saved.")
 
 
 def _archive(repo: Repository, meal_id: str, title: str) -> None:
@@ -61,13 +69,13 @@ def _meal(repo: Repository, meal: Meal) -> None:
 
 def _meal_details(repo: Repository, meal: Meal) -> None:
     with st.expander("Details and edit"):
-        key = f"me_{meal.id}"
+        key = f"me_{meal.id}_" + version(meal.title, meal.slot, meal.ingredients)
         st.text_input("Title", value=meal.title, key=f"{key}_t")
         st.selectbox("Slot", SLOTS, index=SLOTS.index(meal.slot), format_func=str.title,
                      key=f"{key}_s")
         st.text_area("Ingredients (one per line)", value=meal.ingredients, key=f"{key}_i")
         st.button("Save", key=f"{key}_save", type="primary", on_click=_save,
-                  args=(repo, meal.id), width="stretch")
+                  args=(repo, meal.id, key), width="stretch")
         if meal.ingredients.strip():
             st.button("Add ingredients to grocery", key=f"{key}_g", on_click=_to_grocery,
                       args=(repo, meal.id), width="stretch")
@@ -84,12 +92,12 @@ def _add_form(week: date) -> None:
     with st.expander("Add a meal"):
         now = today()
         default = now if week <= now <= week + timedelta(days=6) else week
-        st.date_input("Day", value=default, format="YYYY-MM-DD", key="m_day")
-        st.selectbox("Meal", SLOTS, index=2, format_func=str.title, key="m_slot")
-        st.text_input("Title", key="m_title")
-        st.text_area("Ingredients (one per line)", key="m_ing")
+        st.date_input("Day", value=default, format="YYYY-MM-DD", key=gkey("m", "m_day"))
+        st.selectbox("Meal", SLOTS, index=2, format_func=str.title, key=gkey("m", "m_slot"))
+        st.text_input("Title", key=gkey("m", "m_title"))
+        st.text_area("Ingredients (one per line)", key=gkey("m", "m_ing"))
         st.button("Add meal", type="primary", width="stretch", on_click=_add,
-                  args=(repo,), key="m_add")
+                  args=(repo,), key=gkey("m", "m_add"))
 
 
 def render() -> None:

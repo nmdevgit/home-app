@@ -8,7 +8,18 @@ import streamlit as st
 from core.repo import Expense, Repository
 from core.rules import expense_balance_cents
 from ui import state, theme
-from ui.common import LABELS, archive_item, confirm_delete, flash, load, run, show_flash, today
+from ui.common import (
+    LABELS,
+    archive_item,
+    bump,
+    confirm_delete,
+    flash,
+    gkey,
+    load,
+    run,
+    show_flash,
+    today,
+)
 from ui.grouping import partner_of
 from ui.money import format_cents, parse_cents
 
@@ -32,18 +43,18 @@ def balance_text(balance: int) -> tuple[str, str]:
 def _add(repo: Repository) -> None:
     get = st.session_state.get
     try:
-        cents = parse_cents(str(get("x_amt", "")))
+        cents = parse_cents(str(get(gkey("x", "x_amt"), "")))
     except ValueError as exc:
         flash(str(exc))
         return
-    day = get("x_day")
+    day = get(gkey("x", "x_day"))
     if not isinstance(day, date):
         flash("Pick a day.")
         return
-    if run(repo.add_expense, day, get("x_desc", ""), cents, get("x_payer", "nick"),
-           get("x_split", "equal"), ok="Expense added."):
-        st.session_state["x_desc"] = ""
-        st.session_state["x_amt"] = ""
+    if run(repo.add_expense, day, get(gkey("x", "x_desc"), ""), cents,
+           get(gkey("x", "x_payer"), "nick"), get(gkey("x", "x_split"), "equal"),
+           ok="Expense added."):
+        bump("x")
 
 
 def _settle(repo: Repository, balance: int) -> None:
@@ -74,14 +85,15 @@ def _balance_card(repo: Repository, expenses: list[Expense]) -> None:
 
 def _add_form(repo: Repository, me: str) -> None:
     with st.expander("Add an expense", icon=":material/add:"):
-        st.text_input("What was it for?", key="x_desc", placeholder="Groceries")
-        st.text_input("Amount ($)", key="x_amt", placeholder="45.20")
+        st.text_input("What was it for?", key=gkey("x", "x_desc"), placeholder="Groceries")
+        st.text_input("Amount ($)", key=gkey("x", "x_amt"), placeholder="45.20")
         st.selectbox("Who paid?", PAYERS, index=PAYERS.index(me), format_func=LABELS.get,
-                     key="x_payer")
-        st.selectbox("How is it split?", list(SPLITS), format_func=SPLITS.get, key="x_split")
-        st.date_input("Day", value=today(), format="YYYY-MM-DD", key="x_day")
+                     key=gkey("x", "x_payer"))
+        st.selectbox("How is it split?", list(SPLITS), format_func=SPLITS.get,
+                     key=gkey("x", "x_split"))
+        st.date_input("Day", value=today(), format="YYYY-MM-DD", key=gkey("x", "x_day"))
         st.button("Add expense", type="primary", width="stretch", on_click=_add,
-                  args=(repo,), key="x_add")
+                  args=(repo,), key=gkey("x", "x_add"))
 
 
 def _entry(repo: Repository, exp: Expense) -> None:

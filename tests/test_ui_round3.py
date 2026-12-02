@@ -13,9 +13,8 @@ from tests.ui_fake import FakeRepo
 from ui import theme
 from ui.export import build_export_zip, rows_to_csv
 
-PAGES = ["activity", "events", "goals", "search", "agenda", "archive", "bills", "dashboard",
-         "expenses", "grocery", "meals", "more", "notes", "settings", "stats", "tasks",
-         "templates"]
+PAGES = ["activity", "events", "search", "archive", "dashboard",
+         "expenses", "grocery", "meals", "more", "notes", "settings", "stats", "tasks"]
 
 
 def _script() -> None:
@@ -27,13 +26,10 @@ def _script() -> None:
     from tests.ui_fake import FakeRepo
     from views import (
         activity,
-        agenda,
         archive,
-        bills,
         dashboard,
         events,
         expenses,
-        goals,
         grocery,
         meals,
         more,
@@ -42,7 +38,6 @@ def _script() -> None:
         settings,
         stats,
         tasks,
-        templates,
     )
 
     if "repo" not in st.session_state:
@@ -55,20 +50,16 @@ def _script() -> None:
         repo.complete_task(repo.add_task("Done one", "nick").id)
         repo.add_grocery("Milk", "2", "dairy")
         repo.add_meal(today, "Pasta", "pasta\nsauce")
-        repo.add_bill("Rent", 150000, today)
         repo.add_note("Wifi", "pw", True)
         repo.add_expense(today, "Dinner", 5000, "nick")
         repo.add_event("Anniversary", today, "both")
-        repo.add_goal("Holiday", 300000)
-        repo.add_template("shopping", "Weekly", "eggs\nbread")
-        repo.add_template("recipe", "Tacos", "mince\nshells")
         st.session_state["repo"] = repo
         st.session_state["me"] = "nick"
-    pages = {"agenda": agenda, "archive": archive, "bills": bills, "dashboard": dashboard,
+    pages = {"archive": archive, "dashboard": dashboard,
              "expenses": expenses, "grocery": grocery, "meals": meals,
-             "more": more, "search": search, "events": events, "goals": goals,
+             "more": more, "search": search, "events": events,
              "activity": activity, "notes": notes,
-             "settings": settings, "stats": stats, "tasks": tasks, "templates": templates}
+             "settings": settings, "stats": stats, "tasks": tasks}
     pages[st.session_state["page"]].render()
 
 
@@ -87,72 +78,11 @@ def test_page_renders(page: str, backend: str) -> None:
     assert not at.error
 
 
-def test_quick_add_preview_then_confirm() -> None:
-    at = _run("tasks")
-    at.text_input(key="tq_text").set_value("Buy bread tomorrow for natalie !high every week")
-    at.button[0].click().run()
-    assert any("understood" in c.value for c in at.caption)
-    at.button(key="tq_ok").click().run()
-    assert not at.exception
-    repo: FakeRepo = at.session_state["repo"]
-    added = [t for t in repo.tasks.values() if "bread" in t.title.lower()]
-    assert added and added[0].assignee == "natalie" and added[0].priority == "high"
-
-
-def test_quick_add_cancel_adds_nothing() -> None:
-    at = _run("tasks")
-    before = len(at.session_state["repo"].tasks)
-    at.text_input(key="tq_text").set_value("Water plants")
-    at.button[0].click().run()
-    at.button(key="tq_cancel").click().run()
-    assert len(at.session_state["repo"].tasks) == before
-
-
 def test_task_groups_and_subtask_progress() -> None:
     at = _run("tasks")
     headings = " ".join(m.value for m in at.markdown)
     assert "Overdue" in headings and "Later" in headings
     assert "0/1 steps" in headings
-
-
-def test_grocery_quick_add_parses() -> None:
-    at = _run("grocery")
-    at.text_input(key="g_name").set_value("2 eggs")
-    at.button[0].click().run()
-    assert not at.exception
-    names = [g.name.lower() for g in at.session_state["repo"].grocery.values()]
-    assert any("egg" in n for n in names)
-
-
-def test_grocery_saved_list_adds_items() -> None:
-    at = _run("grocery")
-    at.button(key="g_tpl_add").click().run()
-    names = {g.name for g in at.session_state["repo"].grocery.values()}
-    assert {"eggs", "bread"} <= names
-
-
-def test_grocery_cart_total_and_price_save() -> None:
-    at = _run("grocery")
-    repo = at.session_state["repo"]
-    assert not any("In cart" in m.value for m in at.markdown)
-    milk = next(iter(repo.grocery.values()))
-    at.checkbox(key=f"g_chk_{milk.id}").check().run()
-    assert any("In cart: 1 item" in m.value and "1 without price" in m.value
-               for m in at.markdown)
-    at.text_input(key=f"g_price_{milk.id}").set_value("$3.50").run()
-    assert repo.grocery[milk.id].price_cents == 350
-    assert any("$3.50" in m.value and "In cart" in m.value for m in at.markdown)
-    at.text_input(key=f"g_price_{milk.id}").set_value("").run()
-    assert repo.grocery[milk.id].price_cents is None
-
-
-def test_grocery_duplicate_add_allowed() -> None:
-    at = _run("grocery")
-    at.text_input(key="g_name").set_value("milk")
-    at.button[0].click().run()
-    assert not at.exception
-    names = [g.name.lower() for g in at.session_state["repo"].grocery.values()]
-    assert names.count("milk") == 2
 
 
 def test_expenses_balance_and_settle() -> None:
@@ -167,27 +97,10 @@ def test_expenses_balance_and_settle() -> None:
 
 def test_expense_rejects_bad_amount() -> None:
     at = _run("expenses")
-    at.text_input(key="x_desc").set_value("Lunch")
-    at.text_input(key="x_amt").set_value("abc")
-    at.button(key="x_add").click().run()
+    at.text_input(key="x_desc_0").set_value("Lunch")
+    at.text_input(key="x_amt_0").set_value("abc")
+    at.button(key="x_add_0").click().run()
     assert any("amount" in e.value.lower() for e in at.error)
-
-
-def test_template_plan_recipe_adds_meal() -> None:
-    at = _run("templates")
-    at.segmented_control(key="tp_kind").set_value("recipe").run()
-    plan = [b for b in at.button if b.key and b.key.endswith("_plan")]
-    assert plan
-    plan[0].click().run()
-    titles = [m.title for m in at.session_state["repo"].meals.values()]
-    assert "Tacos" in titles
-
-
-def test_agenda_next_week_navigates() -> None:
-    at = _run("agenda")
-    first = at.session_state["ag_week"]
-    at.button(key="ag_next").click().run()
-    assert (at.session_state["ag_week"] - first).days == 7
 
 
 def test_settings_download_prepared() -> None:
@@ -202,7 +115,7 @@ def test_export_zip_has_all_tables_and_neutralises_formulas() -> None:
     with zipfile.ZipFile(io.BytesIO(build_export_zip(repo))) as zf:
         names = set(zf.namelist())
         notes = zf.read("notes.csv").decode()
-    assert "tasks.csv" in names and "templates.csv" in names and len(names) == len(EXPORT_TABLES)
+    assert "tasks.csv" in names and len(names) == len(EXPORT_TABLES)
     assert "'=SUM(A1)" in notes
     assert rows_to_csv([]).strip() == ""
 
@@ -235,7 +148,9 @@ def test_delete_checked_grocery_and_purge_archive() -> None:
     at = _run("grocery")
     repo: FakeRepo = at.session_state["repo"]
     item = next(iter(repo.grocery.values()))
-    at.checkbox(key=f"g_chk_{item.id}").check().run()
+    at.button(key=f"gp_a_{item.id}").click().run()
+    at.session_state["g_view"] = "Trolley"
+    at.run()
     at.button(key="del_gro_checked_yes").click().run()
     assert not repo.grocery
     task = next(iter(repo.tasks.values()))
@@ -245,14 +160,6 @@ def test_delete_checked_grocery_and_purge_archive() -> None:
     at.run()
     at.button(key="del_purge_yes").click().run()
     assert not repo.archived_tasks and not at.exception
-
-
-def test_goal_chip_adds_contribution() -> None:
-    at = _run("goals")
-    repo: FakeRepo = at.session_state["repo"]
-    goal = next(iter(repo.goals.values()))
-    at.button(key=f"go_{goal.id}_5000").click().run()
-    assert not at.exception and repo.goals[goal.id].saved_cents == 5000
 
 
 def test_search_page_finds_task() -> None:
@@ -276,7 +183,7 @@ def test_complete_shows_undo_then_reopens() -> None:
     at = _run("tasks")
     repo: FakeRepo = at.session_state["repo"]
     task = next(t for t in repo.tasks.values() if t.title == "Late one")
-    at.checkbox(key=f"tasks_chk_{task.id}").check().run()
+    at.checkbox(key=f"tasks_chk_{task.id}_open").check().run()
     assert repo.tasks[task.id].status == "done"
     at.button(key="undo_btn").click().run()
     assert repo.tasks[task.id].status == "open" and not at.exception
@@ -292,7 +199,7 @@ def test_settings_look_saves_prefs() -> None:
 
 def test_signed_out_nav_includes_new_paths() -> None:
     from ui import nav
-    assert {"calendar", "goals", "search", "activity"} <= set(nav.url_paths())
+    assert {"calendar", "search", "activity", "meals"} <= set(nav.url_paths())
 
 
 def test_bulk_archive_then_undo_restores() -> None:
@@ -323,7 +230,9 @@ def test_archive_meal_undo_and_everything_else_tab() -> None:
     meal = next(iter(repo.meals.values()))
     repo.update_meal(meal.id, day=date(2025, 1, 1))  # conftest pins today to 2025-01-01
     at.run()
-    at.button(key=f"me_{meal.id}_a").click().run()
+    arch_key = next(b.key for b in at.button
+                    if b.key and b.key.startswith(f"me_{meal.id}_") and b.key.endswith("_a"))
+    at.button(key=arch_key).click().run()
     assert meal.id not in repo.meals
     at.button(key="undo_btn").click().run()
     assert meal.id in repo.meals and not at.exception
@@ -338,9 +247,10 @@ def test_archive_checked_grocery_undo() -> None:
     at = _run("grocery")
     repo: FakeRepo = at.session_state["repo"]
     milk = next(iter(repo.grocery.values()))
-    at.checkbox(key=f"g_chk_{milk.id}").check().run()
-    btn = next(b for b in at.button if b.label == "Archive checked")
-    btn.click().run()
+    at.button(key=f"gp_a_{milk.id}").click().run()
+    at.session_state["g_view"] = "Trolley"
+    at.run()
+    at.button(key="g_done").click().run()
     assert milk.id not in repo.grocery
     at.button(key="undo_btn").click().run()
     assert milk.id in repo.grocery and not at.exception

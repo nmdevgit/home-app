@@ -16,7 +16,7 @@ def _script() -> None:
     import streamlit as st
 
     from tests.ui_fake import FakeRepo
-    from views import archive, bills, dashboard, grocery, meals, notes, settings, tasks
+    from views import archive, dashboard, grocery, meals, notes, settings, tasks
 
     if "repo" not in st.session_state:
         repo = FakeRepo()
@@ -29,11 +29,10 @@ def _script() -> None:
         repo.archive_task(arch.id)
         repo.add_grocery("Milk", "2", "dairy")
         repo.add_meal(today, "Pasta", "pasta\nsauce")
-        repo.add_bill("Rent", 150000, today)
         repo.add_note("Wifi", "pw", True)
         st.session_state["repo"] = repo
         st.session_state["me"] = "nick"
-    pages = {"archive": archive, "bills": bills, "dashboard": dashboard, "grocery": grocery,
+    pages = {"archive": archive, "dashboard": dashboard, "grocery": grocery,
              "meals": meals, "notes": notes, "settings": settings, "tasks": tasks}
     pages[st.session_state["page"]].render()
 
@@ -45,7 +44,7 @@ def _run(page: str) -> AppTest:
 
 
 @pytest.mark.parametrize(
-    "page", ["archive", "bills", "dashboard", "grocery", "meals", "notes", "settings", "tasks"]
+    "page", ["archive", "dashboard", "grocery", "meals", "notes", "settings", "tasks"]
 )
 def test_page_renders(page: str) -> None:
     at = _run(page)
@@ -63,17 +62,9 @@ def test_tasks_priority_marker_and_search() -> None:
 
 def test_rotate_only_with_recurrence() -> None:
     at = _run("tasks")
-    assert not [c for c in at.checkbox if c.key == "ta_rot"]
-    at.selectbox(key="ta_rec").select("weekly").run()
-    assert [c for c in at.checkbox if c.key == "ta_rot"]
-
-
-def test_bills_rejects_garbage_amount() -> None:
-    at = _run("bills")
-    at.text_input(key="b_name").set_value("Power")
-    at.text_input(key="b_amt").set_value("-5")
-    at.button(key="b_add").click().run()
-    assert any("amount" in e.value.lower() for e in at.error)
+    assert not [c for c in at.checkbox if c.key == "ta_0_rot"]
+    at.selectbox(key="ta_0_rec").select("weekly").run()
+    assert [c for c in at.checkbox if c.key == "ta_0_rot"]
 
 
 def test_settings_warns_at_80_percent() -> None:

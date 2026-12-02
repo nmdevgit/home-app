@@ -11,7 +11,7 @@ def _script() -> None:
     import streamlit as st
 
     from core.sqlite_repo import SqliteRepository
-    from views import archive, bills, dashboard, grocery, meals, notes, settings, tasks
+    from views import archive, dashboard, grocery, meals, notes, settings, tasks
 
     if "repo" not in st.session_state:
         repo = SqliteRepository(":memory:", "nick")
@@ -19,17 +19,16 @@ def _script() -> None:
         repo.add_grocery("Milk", "2", "dairy")
         meal = repo.add_meal(date.today(), "Pasta", "pasta\nsauce")
         repo.meal_to_grocery(meal.id)
-        repo.add_bill("Rent", 150000, date.today(), "monthly")
         repo.add_note("Wifi", "pw", True)
         st.session_state["repo"] = repo
         st.session_state["me"] = "nick"
-    pages = {"archive": archive, "bills": bills, "dashboard": dashboard, "grocery": grocery,
+    pages = {"archive": archive, "dashboard": dashboard, "grocery": grocery,
              "meals": meals, "notes": notes, "settings": settings, "tasks": tasks}
     pages[st.session_state["page"]].render()
 
 
 @pytest.mark.parametrize(
-    "page", ["archive", "bills", "dashboard", "grocery", "meals", "notes", "settings", "tasks"]
+    "page", ["archive", "dashboard", "grocery", "meals", "notes", "settings", "tasks"]
 )
 def test_page_renders_on_sqlite(page: str) -> None:
     at = AppTest.from_function(_script, default_timeout=20)

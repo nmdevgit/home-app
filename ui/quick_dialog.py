@@ -1,95 +1,184 @@
-"""Global quick-add sheet (the "+" in the tab bar): Task / Grocery / Expense / Event."""
+"""Quick-add sheet behind the big "+" button: Task / Grocery / Event / Expense chips.
+
+No syntax to learn: every option is a visible chip. The free-text parser still runs on the
+task title and grocery lines as a bonus, and the sheet shows live what it understood.
+After a successful add the widgets are rebuilt with fresh keys (ui.common.bump), so nothing
+typed before is ever left behind.
+"""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 from core.errors import RepositoryError
 from core.quickadd import parse_quick_grocery, parse_quick_task
 from core.repo import Repository
-from ui.common import LABELS, flash, friendly, run, today
+from ui import theme
+from ui.common import bump, flash, friendly, gkey, run, today
 from ui.money import parse_cents
 
-KINDS = ("Task", "Grocery", "Expense", "Event")
+KINDS = ("Task", "Grocery", "Event", "Expense")
+KIND_ICONS = {"Task": ":material/task_alt:", "Grocery": ":material/shopping_basket:",
+              "Event": ":material/event:", "Expense": ":material/payments:"}
+WHEN = ("Today", "Tomorrow", "Pick date")
+WHO = {"either": "Both", "nick": "Nick", "natalie": "Natalie"}
+PRI = {"high": "High", "normal": "Normal", "low": "Low"}
+REPEAT = {"none": "No repeat", "daily": "Daily", "weekly": "Weekly", "monthly": "Monthly"}
 
 
-def _close(message: str) -> None:
+def _k(base: str) -> str:
+    return gkey("qa", f"qa_{base}")
+
+
+def _chips(
+    label: str, options: dict[str, str] | tuple[str, ...], base: str, default: str
+) -> str:
+    """Single-choice chips that always return a value (re-tapping keeps the default)."""
+    labels = options if isinstance(options, dict) else {o: o for o in options}
+    picked = st.segmented_control(label, list(labels), default=default, key=_k(base),
+                                  format_func=labels.get, width="stretch")
+    return picked or default
+
+
+def _when(base: str, allow_none: bool) -> date | None:
+    options = (("No date",) if allow_none else ()) + WHEN
+    choice = _chips("When", options, base, "No date" if allow_none else "Today")
+    now = today()
+    if choice == "Today":
+        return now
+    if choice == "Tomorrow":
+        return now + timedelta(days=1)
+    if choice == "Pick date":
+        picked = st.date_input("Date", value=now, format="YYYY-MM-DD", key=_k(base + "_d"))
+        return picked if isinstance(picked, date) else now
+    return None
+
+
+def _finish(message: str, another: bool) -> None:
+    """After a successful add: toast, then either stay open (cleared) or close the sheet."""
+    bump("qa")
+    if another:
+        st.toast(message, icon=":material/check_circle:")
+        try:
+            st.rerun(scope="fragment")
+        except StreamlitAPIException:  # not inside a fragment rerun (e.g. AppTest)
+            st.rerun()
     flash(message, "ok")
     st.rerun()
 
 
-def _task(repo: Repository) -> None:
-    text = st.text_input("Task", key="qa_task", placeholder="vacuum friday for natalie !high",
-                         label_visibility="collapsed")
-    if st.button("Add task", key="qa_task_go", type="primary", width="stretch"):
-        try:
-            q = parse_quick_task(text, today())
-        except (RepositoryError, ValueError) as exc:
-            st.error(f"Could not read that: {exc}")
+def _buttons(label: str) -> tuple[bool, bool]:
+    done = st.button(label, type="primary", icon=":material/check:", key=_k("go"),
+                     width="stretch")
+    more = st.button("Add and add another", icon=":material/add:", key=_k("more"),
+                     width="stretch")
+    return done, more
+
+
+def _task(repo: Repository, me: str) -> None:
+    text = st.text_input("What needs doing?", key=_k("t_title"), placeholder="e.g. Vacuum lounge")
+    when = _when("t_when", allow_none=True)
+    who = _chips("Who", WHO, "t_who", "either")
+    pri = _chips("Priority", PRI, "t_pri", "normal")
+    rep = _chips("Repeat", REPEAT, "t_rep", "none")
+    try:  # bonus: words like "friday", "for natalie", "!high" in the title are understood
+        q = parse_quick_task(text, today()) if text.strip() else None
+    except (RepositoryError, ValueError):
+        q = None
+    title = q.title if q else text.strip()
+    due = when or (q.due_date if q else None)
+    assignee = who if who != "either" or q is None else q.assignee
+    priority = pri if pri != "normal" or q is None else q.priority
+    repeat = rep if rep != "none" or q is None else q.recurrence
+    if title:
+        theme.pills(
+            theme.badge(title[:40]),
+            theme.person_badge(assignee),
+            theme.due_badge(due, today()) if due else theme.badge("No date"),
+            theme.priority_badge(priority),
+            theme.badge(f"Repeats {repeat}") if repeat != "none" else "",
+        )
+    done, more = _buttons("Add task")
+    if done or more:
+        if not title:
+            st.error("Type what needs doing first.")
             return
-        if run(repo.add_task, q.title, q.assignee, q.due_date, q.recurrence, "", q.priority,
-               False):
-            _close(f"Added {q.title}.")
+        if run(repo.add_task, title, assignee, due, repeat, "", priority, False):
+            _finish(f"Task added: {title[:40]}", more)
+        else:
+            st.error("Could not add the task. Try again.")
 
 
 def _grocery(repo: Repository) -> None:
-    text = st.text_input("Item", key="qa_gro", placeholder="2 milk, bread",
-                         label_visibility="collapsed")
-    if st.button("Add item", key="qa_gro_go", type="primary", width="stretch"):
-        try:
-            q = parse_quick_grocery(text)
-        except (RepositoryError, ValueError) as exc:
-            st.error(f"Could not read that: {exc}")
-            return
-        if run(repo.add_grocery, q.name, q.quantity, q.category):
-            _close(f"Added {q.name}.")
+    text = st.text_area("Items", key=_k("g_items"), height=110,
+                        placeholder="milk, 2 bread, 500g mince\n(commas or new lines)")
+    from views.grocery import split_items  # local import: views import this module's siblings
 
-
-def _expense(repo: Repository, me: str) -> None:
-    st.text_input("What for?", key="qa_exp_d", placeholder="Groceries")
-    st.text_input("Amount ($)", key="qa_exp_a", placeholder="45.20")
-    payers = ("nick", "natalie")
-    st.segmented_control("Who paid?", payers, default=me if me in payers else "nick",
-                         format_func=LABELS.get, key="qa_exp_p", width="stretch")
-    if st.button("Add expense", key="qa_exp_go", type="primary", width="stretch"):
-        try:
-            cents = parse_cents(str(st.session_state.get("qa_exp_a", "")))
-        except ValueError as exc:
-            st.error(str(exc))
+    parsed = [parse_quick_grocery(p) for p in split_items(text)]
+    if parsed:
+        theme.pills(*(theme.badge(f"{p.quantity + ' ' if p.quantity else ''}{p.name[:24]} "
+                                  f"· {p.category}") for p in parsed[:10]))
+    done, more = _buttons("Add to list")
+    if done or more:
+        if not parsed:
+            st.error("Type at least one item.")
             return
-        paid_by = st.session_state.get("qa_exp_p") or me
-        if run(repo.add_expense, today(), st.session_state.get("qa_exp_d", ""), cents, paid_by):
-            _close("Expense added.")
+        ok = sum(1 for p in parsed if run(repo.add_grocery, p.name, p.quantity, p.category))
+        if ok:
+            _finish(f"Added {ok} item{'s' if ok != 1 else ''} to the list", more)
+        else:
+            st.error("Could not add those items.")
 
 
 def _event(repo: Repository) -> None:
-    st.text_input("Title", key="qa_ev_t", placeholder="Dinner with friends")
-    st.date_input("Day", value=today(), format="YYYY-MM-DD", key="qa_ev_d")
-    st.segmented_control("Who", ("both", "nick", "natalie"), default="both",
-                         format_func=str.title, key="qa_ev_w", width="stretch")
-    if st.button("Add event", key="qa_ev_go", type="primary", width="stretch"):
-        day = st.session_state.get("qa_ev_d")
-        if not isinstance(day, date):
-            st.error("Pick a day.")
+    title = st.text_input("Event", key=_k("e_title"), placeholder="e.g. Dinner with friends")
+    day = _when("e_when", allow_none=False) or today()
+    who = _chips("Who", {"both": "Both", "nick": "Nick", "natalie": "Natalie"}, "e_who", "both")
+    done, more = _buttons("Add event")
+    if done or more:
+        if not title.strip():
+            st.error("Give the event a name.")
             return
-        if run(repo.add_event, st.session_state.get("qa_ev_t", ""), day,
-               st.session_state.get("qa_ev_w") or "both"):
-            _close("Event added.")
+        if run(repo.add_event, title.strip(), day, who):
+            _finish(f"Event added: {title.strip()[:40]}", more)
+        else:
+            st.error("Could not add the event.")
+
+
+def _expense(repo: Repository, me: str) -> None:
+    desc = st.text_input("What for?", key=_k("x_desc"), placeholder="e.g. Groceries")
+    amount = st.text_input("Amount ($)", key=_k("x_amt"), placeholder="45.20")
+    payers = {"nick": "Nick", "natalie": "Natalie"}
+    paid_by = _chips("Who paid?", payers, "x_who", me if me in payers else "nick")
+    done, more = _buttons("Add expense")
+    if done or more:
+        try:
+            cents = parse_cents(amount)
+        except ValueError as exc:
+            st.error(str(exc))
+            return
+        if run(repo.add_expense, today(), desc.strip(), cents, paid_by):
+            _finish("Expense added", more)
+        else:
+            st.error("Could not add the expense (is there a description?).")
 
 
 @st.dialog("Quick add")
 def quick_add(repo: Repository, me: str) -> None:
-    kind = st.segmented_control("Type", KINDS, default="Task", key="qa_kind",
-                                width="stretch", label_visibility="collapsed") or "Task"
+    kind = st.segmented_control("Type", list(KINDS), default="Task", key="qa_kind",
+                                width="stretch", label_visibility="collapsed",
+                                format_func=lambda k: f"{KIND_ICONS[k]} {k}") or "Task"
     try:
         if kind == "Task":
-            _task(repo)
+            _task(repo, me)
         elif kind == "Grocery":
             _grocery(repo)
-        elif kind == "Expense":
-            _expense(repo, me)
-        else:
+        elif kind == "Event":
             _event(repo)
+        else:
+            _expense(repo, me)
     except RepositoryError as exc:
         st.error(friendly(exc))
+

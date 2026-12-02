@@ -16,6 +16,31 @@ RECURRENCES = ("none", "daily", "weekly", "monthly")
 FLASH_KEY = "_flash"
 
 
+# Stale-form protection. Streamlit keeps a widget's value under its `key`, so a widget built
+# with `value=<repo data>` ignores later repo changes, and add-forms only reset if every widget
+# key is overwritten. Two tools fix that everywhere:
+#   gen/bump/gkey - counter-suffixed keys: bump() after a successful add gives brand-new,
+#                   empty widgets on the next run.
+#   version()     - a short hash of the stored values, put into edit/checkbox keys so the widget
+#                   is rebuilt (and shows fresh data) whenever the repo data changes.
+def gen(name: str) -> int:
+    return int(st.session_state.get(f"_gen_{name}", 0))
+
+
+def bump(name: str) -> None:
+    st.session_state[f"_gen_{name}"] = gen(name) + 1
+
+
+def gkey(name: str, base: str) -> str:
+    return f"{base}_{gen(name)}"
+
+
+def version(*values: object) -> str:
+    import zlib
+
+    return format(zlib.crc32(repr(values).encode()), "x")
+
+
 def friendly(exc: RepositoryError) -> str:
     """Turn a repository error into a short message for humans."""
     if isinstance(exc, ValidationError):

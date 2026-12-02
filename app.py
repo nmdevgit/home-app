@@ -7,13 +7,10 @@ from core.repo import Prefs
 from ui import nav, quick_dialog, state, theme
 from views import (
     activity,
-    agenda,
     archive,
-    bills,
     dashboard,
     events,
     expenses,
-    goals,
     grocery,
     login,
     meals,
@@ -23,30 +20,42 @@ from views import (
     settings,
     stats,
     tasks,
-    templates,
 )
 
 MODULES = {m.__name__.split('.')[-1]: m for m in (
-    activity, agenda, archive, bills, dashboard, events, expenses, goals, grocery, meals, more,
-    notes, search, settings, stats, tasks, templates)}
+    activity, archive, dashboard, events, expenses, grocery, meals, more,
+    notes, search, settings, stats, tasks)}
 
 
-def _tab_bar(pages: dict[str, st.Page]) -> None:
-    """Bottom tab bar (fixed by CSS): Today, Tasks, + (quick add), Grocery, More."""
+def _nav_links(pages: dict[str, st.Page]) -> None:
+    for path in nav.TABS:
+        page = pages[path]
+        st.page_link(page, label=page.title, icon=page.icon, width="stretch")
+
+
+def _chrome(pages: dict[str, st.Page]) -> None:
+    """Desktop: left sidebar. Phone: slim rail (same 5 items) + a round "+" button (FAB).
+
+    CSS decides which is visible; both exist in the DOM. Only one "+" can be clicked per run.
+    """
+    with st.sidebar:
+        st.markdown('<div class="hh-brand">Home</div>', unsafe_allow_html=True)
+        add_side = st.button("New", icon=":material/add:", key="side_add", type="primary",
+                             width="stretch", help="Quick add")
+        _nav_links(pages)
     with st.container(key="tabbar"):
-        cols = st.columns(len(nav.TABS) + 1, gap="small")
-        slots = [cols[0], cols[1], cols[3], cols[4]]
-        for col, path in zip(slots, nav.TABS, strict=True):
-            page = pages[path]
-            col.page_link(page, label=page.title, icon=page.icon, width="stretch")
-        if cols[2].button("", icon=":material/add:", key="tab_add", help="Quick add"):
-            repo, me = state.current_repo(), state.current_user()
-            if repo is not None and me is not None:
-                quick_dialog.quick_add(repo, me)
+        _nav_links(pages)
+    with st.container(key="fab"):
+        add_fab = st.button("", icon=":material/add:", key="fab_add", help="Quick add")
+    if add_side or add_fab:
+        repo, me = state.current_repo(), state.current_user()
+        if repo is not None and me is not None:
+            quick_dialog.quick_add(repo, me)
 
 
 def main() -> None:
-    st.set_page_config(page_title="Home", page_icon=":house:", layout="centered")
+    st.set_page_config(page_title="Home", page_icon=":house:", layout="wide",
+                       initial_sidebar_state="expanded")
     if state.dev_mode():
         st.warning("DEV MODE: local SQLite data, no cloud, no real login.")
     elif not state.cloud_configured():
@@ -87,7 +96,7 @@ def main() -> None:
                          url_path=default_row[3])
     current = st.navigation([*pages.values(), alias_page], position="hidden")
     current.run()
-    _tab_bar(pages)
+    _chrome(pages)
 
 
 main()

@@ -7,11 +7,20 @@ from datetime import date, timedelta
 import streamlit as st
 
 from core.repo import EventOccurrence, Repository
-from ui import state, theme
-from ui.common import archive_item, confirm_delete, load, run, show_flash, today
+from ui import planner, state, theme
+from ui.common import (
+    archive_item,
+    bump,
+    confirm_delete,
+    gkey,
+    load,
+    run,
+    show_flash,
+    today,
+    version,
+)
 from ui.grouping import week_start
 
-KEY = "ev_anchor"
 WHO = ("both", "nick", "natalie")
 RECURRENCES = ("none", "weekly", "monthly", "yearly")
 LIMIT = 300
@@ -33,37 +42,26 @@ def month_bounds(anchor: date) -> tuple[date, date]:
     return anchor.replace(day=1), anchor.replace(day=last)
 
 
-def _shift(view: str, direction: int) -> None:
-    anchor: date = st.session_state[KEY]
-    if view == "Week":
-        st.session_state[KEY] = anchor + timedelta(days=7 * direction)
-    else:
-        first = anchor.replace(day=1)
-        st.session_state[KEY] = (first + timedelta(days=32 if direction > 0 else -1)).replace(day=1)
-
-
-def _reset() -> None:
-    st.session_state[KEY] = today()
-
-
 def _add(repo: Repository) -> None:
     get = st.session_state.get
-    day = get("ev_day")
+    day = get(gkey("ev", "ev_day"))
     if not isinstance(day, date):
         st.session_state["_flash"] = [("error", "Pick a day.")]
         return
-    if run(repo.add_event, get("ev_title", ""), day, get("ev_who") or "both", None, "",
-           get("ev_rec", "none"), int(get("ev_remind", 0) or 0), ok="Event added."):
-        st.session_state["ev_title"] = ""
+    if run(repo.add_event, get(gkey("ev", "ev_title"), ""), day,
+           get(gkey("ev", "ev_who")) or "both", None, "",
+           get(gkey("ev", "ev_rec"), "none"), int(get(gkey("ev", "ev_remind"), 0) or 0),
+           ok="Event added."):
+        bump("ev")  # fresh, empty widgets on the next run
 
 
-def _save(repo: Repository, event_id: str) -> None:
+def _save(repo: Repository, event_id: str, k: str) -> None:
     get = st.session_state.get
-    day = get(f"ee_{event_id}_d")
+    day = get(f"{k}_d")
     fields: dict[str, object] = {
-        "title": get(f"ee_{event_id}_t", ""), "who": get(f"ee_{event_id}_w") or "both",
-        "notes": get(f"ee_{event_id}_n", ""), "recurrence": get(f"ee_{event_id}_r", "none"),
-        "remind_days": int(get(f"ee_{event_id}_m", 0) or 0),
+        "title": get(f"{k}_t", ""), "who": get(f"{k}_w") or "both",
+        "notes": get(f"{k}_n", ""), "recurrence": get(f"{k}_r", "none"),
+        "remind_days": int(get(f"{k}_m", 0) or 0),
     }
     if isinstance(day, date):
         fields["day"] = day
@@ -77,7 +75,7 @@ def _archive(repo: Repository, event_id: str, title: str) -> None:
 def _card(repo: Repository, occ: EventOccurrence, now: date) -> None:
     ev = occ.event
     soon = "warn" if 0 <= (occ.on - now).days <= 3 else "neutral"
-    with st.container(key=f"card_ev_{ev.id}_{occ.on.isoformat()}"):
+    with st.container(key=f"card_ev_{ev.id}_{occ.on.isoformat()}__{ev.who}"):
         st.markdown(f"**{ev.title}**")
         theme.pills(
             theme.badge(f"{occ.on:%a %d %b}", "accent" if occ.on == now else "neutral"),
@@ -89,7 +87,8 @@ def _card(repo: Repository, occ: EventOccurrence, now: date) -> None:
         if ev.notes:
             st.caption(ev.notes[:160])
         with st.expander("Edit", icon=":material/more_horiz:"):
-            k = f"ee_{ev.id}"
+            k = f"ee_{ev.id}_" + version(ev.title, ev.day, ev.who, ev.notes, ev.recurrence,
+                                         ev.remind_days)
             st.text_input("Title", value=ev.title, key=f"{k}_t")
             st.date_input("First day", value=ev.day, format="YYYY-MM-DD", key=f"{k}_d")
             st.segmented_control("Who", WHO, default=ev.who, format_func=str.title,
@@ -99,12 +98,46 @@ def _card(repo: Repository, occ: EventOccurrence, now: date) -> None:
             st.number_input("Countdown chip (days ahead)", 0, 60, ev.remind_days, key=f"{k}_m")
             st.text_area("Notes", value=ev.notes, key=f"{k}_n", height=80)
             st.button("Save", key=f"{k}_s", type="primary", width="stretch", on_click=_save,
-                      args=(repo, ev.id))
+                      args=(repo, ev.id, k))
             with st.container(horizontal=True, key=f"chips_{k}"):
                 st.button("Archive", key=f"{k}_a", icon=":material/inventory_2:",
                           width="content", on_click=_archive, args=(repo, ev.id, ev.title))
                 confirm_delete(f"ev_{ev.id}_{occ.on.isoformat()}", repo.delete_event, ev.id,
                                what="this event (all repeats)", ok="Event deleted.", block=False)
+
+
+def _add_form(repo: Repository, now: date) -> None:
+    with st.expander("Add an event", icon=":material/add:"):
+        st.text_input("Title", key=gkey("ev", "ev_title"), placeholder="Anniversary dinner")
+        st.date_input("Day", value=st.session_state.get(planner_key(), now),
+                      format="YYYY-MM-DD", key=gkey("ev", "ev_day"))
+        st.segmented_control("Who", WHO, default="both", format_func=str.title,
+                             key=gkey("ev", "ev_who"), width="stretch")
+        st.selectbox("Repeats", RECURRENCES, key=gkey("ev", "ev_rec"))
+        st.number_input("Countdown chip (days ahead)", 0, 60, 0, key=gkey("ev", "ev_remind"))
+        st.button("Add event", type="primary", width="stretch", on_click=_add, args=(repo,),
+                  key=gkey("ev", "ev_add"))
+
+
+def planner_key() -> str:
+    return "_day_calendar"
+
+
+def _step(view: str, direction: int) -> None:
+    """Prev/next: a day, a week or a month, moving the selected day."""
+    cur = st.session_state.get(planner_key(), today())
+    if view == "Day":
+        st.session_state[planner_key()] = cur + timedelta(days=direction)
+    elif view == "Week":
+        st.session_state[planner_key()] = cur + timedelta(days=7 * direction)
+    else:
+        first = cur.replace(day=1)
+        st.session_state[planner_key()] = (
+            first + timedelta(days=32 if direction > 0 else -1)).replace(day=1)
+
+
+def _jump_today() -> None:
+    st.session_state[planner_key()] = today()
 
 
 def render() -> None:
@@ -114,34 +147,28 @@ def render() -> None:
     st.title("Calendar")
     show_flash()
     now = today()
-    st.session_state.setdefault(KEY, now)
-    view = st.segmented_control("View", ["Week", "Month"], default="Week", key="ev_view",
-                                width="stretch", label_visibility="collapsed") or "Week"
-    anchor: date = st.session_state[KEY]
-    if view == "Week":
-        start = week_start(anchor)
-        end = start + timedelta(days=6)
-        label = theme.week_label(start)
-    else:
-        start, end = month_bounds(anchor)
-        label = f"{anchor:%B %Y}"
+    view = st.segmented_control("View", ["Day", "Week", "Month"], default="Day", key="ev_view",
+                                width="stretch", label_visibility="collapsed") or "Day"
     with st.container(key="navrow_events"):
         prev_col, mid_col, next_col = st.columns(3)
         prev_col.button("", icon=":material/chevron_left:", key="ev_prev", width="stretch",
-                        on_click=_shift, args=(view, -1), help="Previous")
-        mid_col.button("Today", key="ev_now", width="stretch", on_click=_reset)
+                        on_click=_step, args=(view, -1), help="Previous")
+        mid_col.button("Today", key="ev_now", width="stretch", on_click=_jump_today)
         next_col.button("", icon=":material/chevron_right:", key="ev_next", width="stretch",
-                        on_click=_shift, args=(view, 1), help="Next")
-    st.caption(label)
-    with st.expander("Add an event", icon=":material/add:"):
-        st.text_input("Title", key="ev_title", placeholder="Anniversary dinner")
-        st.date_input("Day", value=now, format="YYYY-MM-DD", key="ev_day")
-        st.segmented_control("Who", WHO, default="both", format_func=str.title, key="ev_who",
-                             width="stretch")
-        st.selectbox("Repeats", RECURRENCES, key="ev_rec")
-        st.number_input("Countdown chip (days ahead)", 0, 60, 0, key="ev_remind")
-        st.button("Add event", type="primary", width="stretch", on_click=_add, args=(repo,),
-                  key="ev_add")
+                        on_click=_step, args=(view, 1), help="Next")
+    selected = planner.day_strip("calendar", now)
+    if view == "Day":
+        start = end = selected
+        label = f"{selected:%A %d %B %Y}"
+    elif view == "Week":
+        start = week_start(selected)
+        end = start + timedelta(days=6)
+        label = theme.week_label(start)
+    else:
+        start, end = month_bounds(selected)
+        label = f"{selected:%B %Y}"
+    theme.section(label)
+    _add_form(repo, selected)
     occurrences: list[EventOccurrence] = load(lambda: repo.list_events(start, end, limit=LIMIT))
     if not occurrences:
         theme.empty("Nothing on this " + view.lower(), "Add birthdays, trips and dinners.")

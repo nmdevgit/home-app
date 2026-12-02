@@ -56,8 +56,8 @@ def test_grocery_add_and_check() -> None:
     at = AppTest.from_function(_page_script, default_timeout=20)
     at.session_state["page"] = "grocery"
     at.run()
-    at.text_input(key="g_name").set_value("Eggs")
-    at.button[0].click().run()
+    at.text_area(key="g_names_0").set_value("Eggs")
+    next(b for b in at.button if b.label == "Add to list").click().run()
     assert not at.exception
-    labels = [c.label for c in at.checkbox]
-    assert "Eggs" in labels and "Milk (2)" in labels
+    names = [g.name for g in at.session_state["repo"].list_grocery()]
+    assert "Eggs" in names and "Milk" in names

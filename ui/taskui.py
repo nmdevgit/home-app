@@ -8,7 +8,16 @@ import streamlit as st
 
 from core.repo import Repository, Subtask, Task
 from ui import theme
-from ui.common import LABELS, RECURRENCES, archive_item, confirm_delete, load, run, set_undo
+from ui.common import (
+    LABELS,
+    RECURRENCES,
+    archive_item,
+    confirm_delete,
+    load,
+    run,
+    set_undo,
+    version,
+)
 
 ASSIGNEES = ("either", "nick", "natalie")
 PRIORITIES = ("high", "normal", "low")
@@ -92,8 +101,8 @@ def widgets(prefix: str, task: Task | None) -> None:
     st.text_area("Notes", value=task.notes if task else "", key=f"{prefix}_notes")
 
 
-def _do_save(repo: Repository, task_id: str) -> None:
-    run(repo.update_task, task_id, ok="Task saved.", **_fields(f"te_{task_id}"))
+def _do_save(repo: Repository, task_id: str, prefix: str) -> None:
+    run(repo.update_task, task_id, ok="Task saved.", **_fields(prefix))
 
 
 def _archive(repo: Repository, task_id: str) -> None:
@@ -102,9 +111,13 @@ def _archive(repo: Repository, task_id: str) -> None:
 
 
 def _edit_form(repo: Repository, task: Task) -> None:
-    widgets(f"te_{task.id}", task)
-    st.button("Save changes", type="primary", width="stretch", key=f"te_{task.id}_save",
-              on_click=_do_save, args=(repo, task.id))
+    # the key carries a hash of the stored values: saved/changed data => fresh widgets
+    prefix = "te_" + task.id + "_" + version(
+        task.title, task.assignee, task.due_date, task.recurrence, task.notes, task.priority,
+        task.rotate)
+    widgets(prefix, task)
+    st.button("Save changes", type="primary", width="stretch", key=f"{prefix}_save",
+              on_click=_do_save, args=(repo, task.id, prefix))
     with st.popover("Archive", icon=":material/inventory_2:", width="stretch"):
         st.write("Archive this task? It moves to Archived at the bottom of Tasks "
                  "and you can restore it any time.")
@@ -116,7 +129,7 @@ def _edit_form(repo: Repository, task: Task) -> None:
 
 def _subtasks(repo: Repository, task: Task, subs: list[Subtask]) -> None:
     for sub in subs:
-        key = f"sub_{sub.id}"
+        key = f"sub_{sub.id}_{int(sub.done)}"
         with st.container(key=f"subrow_{sub.id}"):
             left, right = st.columns([5, 1], vertical_alignment="center")
             left.checkbox(sub.title, value=sub.done, key=key, on_change=_toggle_sub,
@@ -151,8 +164,8 @@ def task_card(
 ) -> None:
     """One task as a card. `details=False` gives the compact (Today page) version."""
     subs = subs or []
-    with st.container(key=f"card_{prefix}_{task.id}"):
-        key = f"{prefix}_chk_{task.id}"
+    with st.container(key=f"card_{prefix}_{task.id}__{task.assignee}"):
+        key = f"{prefix}_chk_{task.id}_{task.status}"
         label = f"~~{task.title}~~" if task.status == "done" else task.title
         st.checkbox(label, value=task.status == "done", key=key, on_change=_toggle_task,
                     args=(repo, task, key))

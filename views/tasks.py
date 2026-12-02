@@ -1,4 +1,4 @@
-"""Tasks page: quick add with preview, schedule groups, subtasks, edit, archive."""
+"""Tasks page: schedule groups, subtasks, edit, archive (quick add is the + button)."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -6,86 +6,28 @@ from datetime import date, timedelta
 
 import streamlit as st
 
-from core.errors import RepositoryError
-from core.quickadd import QuickTask, parse_quick_task
 from core.repo import Repository, Task
 from ui import state, theme
-from ui.common import confirm_delete, load, run, set_undo, show_flash, today
+from ui.common import bump, confirm_delete, gkey, load, run, set_undo, show_flash, today
 from ui.grouping import SCHEDULE_ORDER, filter_tasks, group_schedule, search_tasks, sort_tasks
 from ui.taskui import _fields, load_subtasks, task_card, widgets
 
 LIMIT = 300
-PENDING = "tq_pending"
 
 
-def _preview(repo: Repository) -> None:
-    """Parse the quick-add text and hold the result until the user confirms."""
-    text = str(st.session_state.get("tq_text", "")).strip()
-    if not text:
-        return
-    try:
-        st.session_state[PENDING] = parse_quick_task(text, today())
-    except (RepositoryError, ValueError) as exc:
-        st.session_state.pop(PENDING, None)
-        st.session_state["_flash"] = [("error", f"Could not read that: {exc}")]
-
-
-def _confirm(repo: Repository) -> None:
-    quick: QuickTask | None = st.session_state.get(PENDING)
-    if quick is None:
-        return
-    ok = run(repo.add_task, quick.title, quick.assignee, quick.due_date, quick.recurrence,
-             "", quick.priority, False, ok="Task added.")
-    if ok:
-        st.session_state.pop(PENDING, None)
-        st.session_state["tq_text"] = ""
-
-
-def _cancel() -> None:
-    st.session_state.pop(PENDING, None)
-
-
-def _quick_add(repo: Repository) -> None:
-    with st.form("tq_form", border=False):
-        st.text_input("Quick add", key="tq_text", label_visibility="collapsed",
-                      placeholder="Try: vacuum friday for natalie !high every week")
-        st.form_submit_button("Preview", icon=":material/bolt:", width="stretch",
-                              on_click=_preview, args=(repo,))
-    quick: QuickTask | None = st.session_state.get(PENDING)
-    if quick is None:
-        return
-    with st.container(key="card_quick_preview"):
-        st.caption("Here is what I understood")
-        st.write(f"**{quick.title}**")
-        repeat = theme.badge(f"Repeats {quick.recurrence}") if quick.recurrence != "none" else ""
-        theme.pills(
-            theme.person_badge(quick.assignee),
-            theme.due_badge(quick.due_date, today()) if quick.due_date else theme.badge("No date"),
-            theme.priority_badge(quick.priority),
-            repeat,
-        )
-        left, right = st.columns(2)
-        left.button("Add task", type="primary", icon=":material/check:", key="tq_ok",
-                    on_click=_confirm, args=(repo,), width="stretch")
-        right.button("Cancel", key="tq_cancel", on_click=_cancel, width="stretch")
-
-
-def _do_add(repo: Repository) -> None:
-    f = _fields("ta")
-    ok = run(repo.add_task, f["title"], f["assignee"], f["due_date"], f["recurrence"],
-             f["notes"], f["priority"], f["rotate"], ok="Task added.")
-    if ok:
-        for suffix in ("title", "notes", "due"):
-            st.session_state.pop(f"ta_{suffix}", None)
-        st.session_state["ta_rec"] = "none"
-        st.session_state["ta_rot"] = False
+def _do_add(repo: Repository, prefix: str) -> None:
+    f = _fields(prefix)
+    if run(repo.add_task, f["title"], f["assignee"], f["due_date"], f["recurrence"],
+           f["notes"], f["priority"], f["rotate"], ok="Task added."):
+        bump("ta")  # next run builds brand-new, empty widgets
 
 
 def _add_form(repo: Repository) -> None:
-    with st.expander("Add with all the details"):
-        widgets("ta", None)
+    prefix = gkey("ta", "ta")
+    with st.expander("Add a task with details", icon=":material/add_task:"):
+        widgets(prefix, None)
         st.button("Add task", type="primary", width="stretch",
-                  on_click=_do_add, args=(repo,), key="ta_submit")
+                  on_click=_do_add, args=(repo, prefix), key=f"{prefix}_submit")
 
 
 def _render_groups(repo: Repository, shown: list[Task], status: str | None) -> None:
@@ -193,7 +135,6 @@ def render() -> None:
         return
     st.title("Tasks")
     show_flash()
-    _quick_add(repo)
     _add_form(repo)
     query = st.text_input("Search", key="t_search", placeholder="Search title or notes",
                           label_visibility="collapsed")
@@ -204,7 +145,7 @@ def render() -> None:
     shown = filter_tasks(tasks, me, scope != "All", status == "Done")
     shown = sort_tasks(search_tasks(shown, query))
     if not shown:
-        theme.empty("Nothing here", "Add one with quick add above.")
+        theme.empty("Nothing here", "Tap the + button to add one.")
     elif st.toggle("Select several", key="t_select"):
         _select_mode(repo, shown, now_day)
         return
