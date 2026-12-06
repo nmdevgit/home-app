@@ -15,13 +15,13 @@ showWidgetBorder = true
 font = "sans-serif"
 
 [theme.light]
-primaryColor = "#5b5bd6"
-backgroundColor = "#f7f6f3"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#1f2430"
+primaryColor = "#b4532a"
+backgroundColor = "#f6f1e9"
+secondaryBackgroundColor = "#fffdf9"
+textColor = "#231f1a"
 
 [theme.dark]
-primaryColor = "#8b8bf5"
-backgroundColor = "#12141a"
-secondaryBackgroundColor = "#1b1e27"
-textColor = "#e8eaf0"
+primaryColor = "#ee8d63"
+backgroundColor = "#16130f"
+secondaryBackgroundColor = "#201c17"
+textColor = "#f2ece3"

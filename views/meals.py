@@ -122,7 +122,7 @@ def render() -> None:
     slot_rank = {s: n for n, s in enumerate(SLOTS)}
     for offset in range(7):
         day = week + timedelta(days=offset)
-        theme.section(f"{day:%A %d %b}")
+        theme.section(f"{day:%A %d %b}", tone="today" if day == today() else "")
         todays = sorted((m for m in meals if m.day == day), key=lambda m: slot_rank[m.slot])
         if not todays:
             st.caption("Nothing planned.")

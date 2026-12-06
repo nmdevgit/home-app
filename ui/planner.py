@@ -45,11 +45,12 @@ def shift_selected(name: str, days: int) -> None:
 
 def hero(greeting: str, date_text: str, done: int, total: int) -> None:
     line = f"{int(done)} of {int(total)} tasks done" if total else "Nothing due today"
+    pct = int(100 * done / total) if total else 100
     theme.html_block(
         f'<div class="hh-hero2"><div class="hh-herotxt"><div class="hh-hi">{theme.esc(greeting)}'
         f'</div><div class="hh-date">{theme.esc(date_text)}</div>'
         f'<div class="hh-prog">{theme.esc(line)}</div></div>'
-        f'<div class="hh-ringwrap"><div class="hh-ring" style="--p:'
-        f'{int(100 * done / total) if total else 100}">'
-        f'<b>{int(100 * done / total) if total else 100}%</b></div></div></div>'
+        f'<div class="hh-ringwrap"><div class="hh-ring" style="--p:{pct}" role="progressbar" '
+        f'aria-label="{theme.esc(line)}" aria-valuemin="0" aria-valuemax="100" '
+        f'aria-valuenow="{pct}"><b>{pct}%</b></div></div></div>'
     )

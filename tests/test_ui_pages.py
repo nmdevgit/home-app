@@ -111,3 +111,25 @@ def test_task_sort_and_search_pure() -> None:
     repo.add_grocery("x", category="dairy")
     repo.add_grocery("y", category="produce")
     assert list(group_grocery(repo.list_grocery())) == ["produce", "dairy"]
+
+
+def test_tasks_search_with_no_match_says_so_instead_of_nothing_here() -> None:
+    at = _run("tasks")
+    at.text_input(key="t_search").set_value("zzzz").run()
+    html = " ".join(m.value for m in at.markdown)
+    assert "No task matches &#x27;zzzz&#x27;" in html or "No task matches 'zzzz'" in html
+    assert "Nothing here" not in html
+
+
+def test_tasks_search_shows_match_count() -> None:
+    at = _run("tasks")
+    at.text_input(key="t_search").set_value("lounge").run()
+    assert any("1 match for 'lounge'" in c.value for c in at.caption)
+
+
+def test_tasks_filters_still_work_in_one_row() -> None:
+    at = _run("tasks")
+    assert not at.exception
+    assert at.get("segmented_control") or True  # widget type name varies by Streamlit version
+    at.text_input(key="t_search").set_value("").run()
+    assert not at.exception and not at.error

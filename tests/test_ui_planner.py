@@ -1,4 +1,4 @@
-"""Round 5: inputs reset and lists refresh after every mutation (stale-form regression tests),
+﻿"""Round 5: inputs reset and lists refresh after every mutation (stale-form regression tests),
 the trolley flow, the quick-add sheet and the 5-item navigation."""
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _repo(at: AppTest) -> FakeRepo:
 
 def test_nav_has_exactly_five_items() -> None:
     assert nav.TABS == ("today", "tasks", "grocery", "calendar", "more")
-    assert nav.APP_VERSION == "r5-planner"
+    assert nav.APP_VERSION == "r6-polish"
     for gone in ("agenda", "bills", "templates", "goals"):
         assert gone not in nav.url_paths()
 
@@ -177,3 +177,30 @@ def test_quick_add_event_and_expense(kind: str) -> None:
     at.button(key="qa_go_0").click().run()
     repo = _repo(at)
     assert (repo.events if kind == "Event" else repo.expenses)
+
+
+def test_quick_add_failure_shows_the_specific_reason_in_the_sheet() -> None:
+    from core.errors import ValidationError
+
+    at = _run("quick")
+
+    def refuse(*_a: object, **_k: object) -> None:
+        raise ValidationError("Title is too long (max 200 characters).")
+
+    _repo(at).add_task = refuse  # type: ignore[method-assign]
+    at.text_input(key="qa_t_title_0").set_value("anything")
+    at.button(key="qa_go_0").click().run()
+    assert [e.value for e in at.error] == ["Title is too long (max 200 characters)."]
+    leftover = at.session_state["_flash"] if "_flash" in at.session_state else []
+    assert not leftover  # the reason was shown once, not left queued for later
+    assert not at.exception
+
+
+def test_quick_add_unexpected_errors_are_not_swallowed() -> None:
+    at = _run("quick")
+    _repo(at).add_task = lambda *_a, **_k: (_ for _ in ()).throw(  # type: ignore[method-assign]
+        RuntimeError("boom"))
+    at.text_input(key="qa_t_title_0").set_value("anything")
+    at.button(key="qa_go_0").click().run()
+    # a non-repository error is a bug, not a user mistake: it must not be swallowed silently
+    assert at.exception

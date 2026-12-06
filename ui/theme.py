@@ -16,7 +16,12 @@ import streamlit as st
 PERSON_NAMES = {"nick": "Nick", "natalie": "Natalie", "either": "Either"}
 TONES = frozenset({"neutral", "ok", "warn", "bad", "nick", "natalie", "either", "accent"})
 
-CSS = "<style>" + (Path(__file__).with_name("theme.css")).read_text(encoding="utf-8") + "</style>"
+def _read(name: str) -> str:
+    return Path(__file__).with_name(name).read_text(encoding="utf-8")
+
+
+# theme.css first (it starts with the font @import), then the r6 polish layer that wins ties.
+CSS = "<style>" + _read("theme.css") + _read("polish.css") + "</style>"
 
 
 # Accent presets: fixed constants. The pref value only SELECTS a key; it is never interpolated.
@@ -113,8 +118,9 @@ def pills(*items: str) -> None:
 
 def section(title: str, count: int | None = None, tone: str = "") -> None:
     badge_html = f'<span class="hh-count">{int(count)}</span>' if count is not None else ""
-    cls = " hh-bad" if tone == "bad" else ""
-    html_block(f'<div class="hh-section{cls}">{esc(title)}{badge_html}</div>')
+    cls = f" hh-{tone}" if tone in ("bad", "today") else ""
+    html_block(f'<div class="hh-section{cls}" role="heading" aria-level="2">'
+               f"{esc(title)}{badge_html}</div>")
 
 
 def empty(title: str, hint: str = "") -> None:

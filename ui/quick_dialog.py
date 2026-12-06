@@ -16,7 +16,7 @@ from core.errors import RepositoryError
 from core.quickadd import parse_quick_grocery, parse_quick_task
 from core.repo import Repository
 from ui import theme
-from ui.common import bump, flash, friendly, gkey, run, today
+from ui.common import FLASH_KEY, bump, flash, friendly, gkey, run, today
 from ui.money import parse_cents
 
 KINDS = ("Task", "Grocery", "Event", "Expense")
@@ -69,6 +69,18 @@ def _finish(message: str, another: bool) -> None:
     st.rerun()
 
 
+def _fail(fallback: str) -> None:
+    """Show why an add failed, inside the sheet.
+
+    run() queues the repository's specific message (e.g. "title is too long") for the next page
+    render, which would be behind this dialog. Take it from the queue and show it here instead;
+    only fall back to the generic text when there is no specific reason.
+    """
+    queued = st.session_state.pop(FLASH_KEY, [])
+    reasons = [message for kind, message in queued if kind == "error"]
+    st.error(reasons[0] if reasons else fallback)
+
+
 def _buttons(label: str) -> tuple[bool, bool]:
     done = st.button(label, type="primary", icon=":material/check:", key=_k("go"),
                      width="stretch")
@@ -93,6 +105,7 @@ def _task(repo: Repository, me: str) -> None:
     priority = pri if pri != "normal" or q is None else q.priority
     repeat = rep if rep != "none" or q is None else q.recurrence
     if title:
+        st.caption("This will be added as:")
         theme.pills(
             theme.badge(title[:40]),
             theme.person_badge(assignee),
@@ -108,7 +121,7 @@ def _task(repo: Repository, me: str) -> None:
         if run(repo.add_task, title, assignee, due, repeat, "", priority, False):
             _finish(f"Task added: {title[:40]}", more)
         else:
-            st.error("Could not add the task. Try again.")
+            _fail("Could not add the task. Try again.")
 
 
 def _grocery(repo: Repository) -> None:
@@ -118,6 +131,7 @@ def _grocery(repo: Repository) -> None:
 
     parsed = [parse_quick_grocery(p) for p in split_items(text)]
     if parsed:
+        st.caption("This will be added as:")
         theme.pills(*(theme.badge(f"{p.quantity + ' ' if p.quantity else ''}{p.name[:24]} "
                                   f"· {p.category}") for p in parsed[:10]))
     done, more = _buttons("Add to list")
@@ -129,7 +143,7 @@ def _grocery(repo: Repository) -> None:
         if ok:
             _finish(f"Added {ok} item{'s' if ok != 1 else ''} to the list", more)
         else:
-            st.error("Could not add those items.")
+            _fail("Could not add those items.")
 
 
 def _event(repo: Repository) -> None:
@@ -144,7 +158,7 @@ def _event(repo: Repository) -> None:
         if run(repo.add_event, title.strip(), day, who):
             _finish(f"Event added: {title.strip()[:40]}", more)
         else:
-            st.error("Could not add the event.")
+            _fail("Could not add the event.")
 
 
 def _expense(repo: Repository, me: str) -> None:
@@ -162,7 +176,7 @@ def _expense(repo: Repository, me: str) -> None:
         if run(repo.add_expense, today(), desc.strip(), cents, paid_by):
             _finish("Expense added", more)
         else:
-            st.error("Could not add the expense (is there a description?).")
+            _fail("Could not add the expense (is there a description?).")
 
 
 @st.dialog("Quick add")

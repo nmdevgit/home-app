@@ -222,7 +222,8 @@ def _cart_bar(items: list[GroceryItem]) -> None:
     count, total, missing = cart_stats(items)
     if not count:
         return
-    extra = f" · {missing} without price" if missing else ""
+    # second line (hard break) keeps the total readable on a narrow phone bar
+    extra = f"  \n{missing} without price" if missing else ""
     plural = "item" if count == 1 else "items"
     with st.container(key="cartbar"):
         left, right = st.columns([3, 2], vertical_alignment="center", gap="small")

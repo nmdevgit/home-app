@@ -1,4 +1,4 @@
-"""Single source of truth for navigation url_paths, so signed-in and signed-out navs can't drift."""
+﻿"""Single source of truth for navigation url_paths, so signed-in and signed-out navs can't drift."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -22,7 +22,7 @@ PAGES: tuple[tuple[str, str, str, str, str], ...] = (
 
 
 PAGES_KEY = "_nav_pages"
-APP_VERSION = "r5-planner"  # shown on the More page so you can tell which build is live
+APP_VERSION = "r6-polish"  # shown on the More page so you can tell which build is live
 
 
 def url_paths() -> list[str]:

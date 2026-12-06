@@ -1,0 +1,232 @@
+/* =====================  POLISH LAYER (r6)  =====================
+   Loaded after theme.css, so it wins ties. Fixed constant: never interpolate user text here.
+   Direction: "warm paper and ink". Fraunces (a soft, slightly old-style serif) for the voice of the
+   app (greeting, section heads, big numbers), Figtree for everything you read or tap. Clay accent on
+   cream, one person colour each. Fonts load with display=swap and fall back to system fonts, so a
+   slow network or blocked font host never blocks the page.
+   Rules kept from before: 16px inputs, rgba() line before every color-mix(), safe-area insets. */
+
+/* ---- tokens: light ---- */
+:root {
+  --hh-font: "Figtree", ui-sans-serif, system-ui, "Segoe UI", "Helvetica Neue", sans-serif;
+  --hh-display: "Fraunces", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --hh-bg: #f6f1e9; --hh-surface: #fffdf9; --hh-text: #231f1a; --hh-muted: #675f55;
+  --hh-line: rgba(35, 31, 26, 0.1);
+  --hh-accent: #b4532a; --hh-accent-2: #8c3d1c; --hh-accent-soft: rgba(180, 83, 42, 0.12);
+  --hh-on-accent: #ffffff;
+  --hh-ok: #26753a; --hh-warn: #8a5a00; --hh-bad: #c02a2a;
+  --hh-nick: #3b5bdb; --hh-natalie: #b81f55; --hh-either: #5e6671;
+  --hh-ring-focus: #1c64f2;
+  --hh-accent-text: #8c3d1c;            /* accent as TEXT on its own tint or on cream: 6.8:1 */
+  --hh-shop: #178841; --hh-shop-2: #0f6a32; --hh-shop-soft: rgba(23, 136, 65, 0.12);
+  --hh-shop-text: #0f6a32; --hh-on-shop: #ffffff; --hh-on-av: #ffffff;
+  --hh-danger: #c02a2a; --hh-on-danger: #ffffff;
+  --hh-shadow: 0 1px 2px rgba(60, 40, 20, 0.05), 0 12px 28px -18px rgba(60, 40, 20, 0.32);
+  --hh-shadow-hover: 0 2px 4px rgba(60, 40, 20, 0.07), 0 18px 34px -18px rgba(60, 40, 20, 0.42);
+  --hh-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* ---- tokens: dark (warm charcoal, never pure black) ---- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hh-bg: #16130f; --hh-surface: #201c17; --hh-text: #f2ece3; --hh-muted: #b8ad9d;
+    --hh-line: rgba(242, 236, 227, 0.11);
+    --hh-accent: #ee8d63; --hh-accent-2: #c8643a; --hh-accent-soft: rgba(238, 141, 99, 0.16);
+    --hh-on-accent: #1d0f07;
+    --hh-ok: #5fd07a; --hh-warn: #f2b84b; --hh-bad: #ff7b72;
+    --hh-nick: #8ea2ff; --hh-natalie: #ff8ab5; --hh-either: #a9b0bb;
+    --hh-ring-focus: #8ab4ff;
+    --hh-accent-text: #f6aa85;
+    --hh-shop: #3ac26f; --hh-shop-2: #26a05a; --hh-shop-soft: rgba(58, 194, 111, 0.16);
+    --hh-shop-text: #7be3a3; --hh-on-shop: #05150b; --hh-on-av: #14110d;
+    --hh-danger: #ff7b72; --hh-on-danger: #2a0a08;
+    --hh-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -18px rgba(0, 0, 0, 0.7);
+    --hh-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.4), 0 18px 34px -18px rgba(0, 0, 0, 0.8);
+  }
+}
+
+/* ---- type ---- */
+.stApp, [data-testid="stSidebar"], [data-testid="stDialog"], [data-baseweb="popover"] { font-family: var(--hh-font); color: var(--hh-text); }
+/* raw-HTML blocks, alerts and captions sit in plain divs/spans that skipped the rule above */
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) :is([data-testid="stMarkdownContainer"], [data-testid="stAlert"], [data-testid="stCaptionContainer"]),
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) :is([data-testid="stMarkdownContainer"], [data-testid="stAlert"]) :is(div, span, p, b) { font-family: var(--hh-font); }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) :is(.hh-hi, .hh-brand, .hh-section, .hh-tile b, .hh-total, .hh-amt, .hh-ring b, .hh-login-brand, .hh-empty b) { font-family: var(--hh-display); }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) :is(h1, h2, h3, [data-testid="stHeading"] *) {
+  font-family: var(--hh-display); font-optical-sizing: auto; font-weight: 640;
+}
+/* "#root" matches the specificity of the older phone-layer h1 rule so this one can win */
+/* The body-font rule above reaches every div/span inside markdown, headings and the .hh-* blocks
+   included. These two rules restore the display face with one more step of specificity. */
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-testid="stMarkdownContainer"] :is(h1, h2, h3, h4) :is(span, div, a, b, strong, em, p),
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-testid="stHeading"] :is(h1, h2, h3, h4) :is(span, div, a, b, strong, em, p) { font-family: inherit; }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-testid="stMarkdownContainer"] :is(.hh-hi, .hh-brand, .hh-section, .hh-tile b, .hh-total, .hh-amt, .hh-ring b, .hh-login-brand, .hh-empty b) {
+  font-family: var(--hh-display);
+}
+#root .stApp h1, #root .stApp [data-testid="stHeading"] h1 { font-size: 2rem !important; letter-spacing: -0.025em; line-height: 1.1; }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) h2 { font-size: 1.45rem; letter-spacing: -0.02em; }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) h3 { font-size: 1.15rem; letter-spacing: -0.012em; }
+.hh-hi, .hh-brand, .hh-section, .hh-tile b, .hh-total, .hh-amt, .hh-ring b, .hh-login-brand {
+  font-family: var(--hh-display); font-optical-sizing: auto;
+}
+.hh-hero2 .hh-hi { font-size: 1.9rem; font-weight: 650; letter-spacing: -0.025em; }
+.hh-hero2 .hh-prog { color: var(--hh-accent); }
+.hh-section { font-size: 1.2rem; font-weight: 640; letter-spacing: -0.015em; margin-top: 1.6rem; }
+/* numbers must never split mid-value ("$25." / "00"): no wrapping, scale down on narrow tiles */
+.hh-tile b { font-size: clamp(1.05rem, 4.6vw, 1.35rem); font-weight: 650; white-space: nowrap; overflow-wrap: normal; }
+.hh-brand { font-size: 1.6rem; font-weight: 700; color: var(--hh-accent); }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) p, :is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) li { line-height: 1.5; }
+/* readable measure for long text blocks (notes, descriptions) */
+[data-testid="stMarkdownContainer"] p { max-width: 68ch; }
+
+/* ---- contrast: muted text uses a real colour, not opacity ---- */
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * { color: var(--hh-muted); opacity: 1; }
+.hh-empty span, .hh-tile span, .hh-balance .hh-who, .hh-day { color: var(--hh-muted); opacity: 1; }
+.hh-hero2 .hh-date { color: var(--hh-muted); }
+.hh-count { color: var(--hh-text); background: var(--hh-accent-soft); }
+
+/* ---- surfaces ---- */
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] { background: var(--hh-bg); }
+[data-testid="stSidebar"] > div, [data-testid="stSidebarContent"] { background: var(--hh-surface); }
+[class*="st-key-card_"], .hh-tile, .hh-hero2, [class*="st-key-pcard_"], [class*="st-key-trow_"] {
+  background: var(--hh-surface); box-shadow: var(--hh-shadow); border-color: var(--hh-line);
+}
+[class*="st-key-card_"] { transition: box-shadow 0.25s var(--hh-ease), border-color 0.25s var(--hh-ease); }
+[class*="st-key-card_"]:hover { box-shadow: var(--hh-shadow-hover); border-color: var(--hh-line); }
+[class*="st-key-card_"][class*="__either"], [class*="st-key-card_"][class*="__both"] { border-left-color: var(--hh-accent); }
+.hh-hero2 { border-radius: 26px; padding: 1.25rem 1.35rem; position: relative; overflow: hidden; }
+.hh-hero2::after { content: ""; position: absolute; inset: auto -2.5rem -3.5rem auto; width: 11rem; height: 11rem; border-radius: 50%;
+  background: var(--hh-accent-soft); pointer-events: none; }
+.hh-hero2 > * { position: relative; z-index: 1; }
+/* legacy teal hero (hero2 helper) follows the accent too */
+.hh-hero { background: var(--hh-accent-2); background: linear-gradient(135deg, var(--hh-accent), var(--hh-accent-2)); color: var(--hh-on-accent); }
+.hh-tile { transition: transform 0.2s var(--hh-ease), box-shadow 0.2s var(--hh-ease); }
+.hh-tile:hover { transform: translateY(-2px); box-shadow: var(--hh-shadow-hover); }
+
+/* ---- controls ---- */
+[data-testid^="stBaseButton-primary"] {
+  background: var(--hh-accent); background: linear-gradient(135deg, var(--hh-accent), var(--hh-accent-2));
+  color: var(--hh-on-accent); box-shadow: 0 10px 20px -12px var(--hh-accent);
+}
+[data-testid^="stBaseButton-primary"] p { color: var(--hh-on-accent); }
+[data-testid^="stBaseButton"] { transition: transform 0.15s var(--hh-ease), box-shadow 0.2s var(--hh-ease), background-color 0.2s var(--hh-ease), border-color 0.2s var(--hh-ease); }
+[data-testid^="stBaseButton-primary"]:hover { transform: translateY(-1px); filter: none; box-shadow: 0 14px 24px -12px var(--hh-accent); }
+[data-testid="stBaseButton-secondary"]:hover { border-color: var(--hh-accent); color: var(--hh-accent); background: var(--hh-accent-soft); }
+[data-testid^="stBaseButton"]:active { transform: scale(0.97); }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] { transition: background-color 0.2s var(--hh-ease), color 0.2s var(--hh-ease); }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"] { box-shadow: inset 3px 0 0 var(--hh-accent); }
+[class*="st-key-weekstrip_"] [data-testid="stBaseButton-secondary"]:hover { background: var(--hh-accent-soft); }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) :is([data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"], [data-testid="stNumberInputContainer"]) { transition: box-shadow 0.2s var(--hh-ease), border-color 0.2s var(--hh-ease); }
+/* day-strip labels were 11px; keep the two-line label but lift it to a readable size */
+[class*="st-key-weekstrip_"] [data-testid^="stBaseButton"] p { font-size: 0.8rem; }
+
+/* ---- focus: always visible for keyboard users, never for mouse taps ---- */
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) :is(button, a, summary, [role="button"], [role="tab"], [role="switch"], [role="radio"]):focus-visible {
+  outline: 3px solid var(--hh-ring-focus); outline-offset: 2px; border-radius: 12px;
+}
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) :is([data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"], [data-testid="stNumberInputContainer"]):focus-within,
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-baseweb="select"]:focus-within > div {
+  border-color: var(--hh-accent) !important; box-shadow: 0 0 0 3px var(--hh-accent-soft), 0 0 0 4px var(--hh-accent) !important;
+}
+[data-testid="stCheckbox"] label:has(input:focus-visible), [data-testid="stToggle"] label:has(input:focus-visible) {
+  outline: 3px solid var(--hh-ring-focus); outline-offset: 2px; border-radius: 12px;
+}
+
+/* ---- empty states: a quiet ring glyph instead of a blob ---- */
+.hh-empty { background: var(--hh-surface); border: 1.5px dashed var(--hh-line); border-radius: 22px; padding: 1.5rem 1rem; }
+.hh-empty::before { content: ""; width: 2.6rem; height: 2.6rem; margin: 0 auto 0.7rem; opacity: 1; border-radius: 50%;
+  background: var(--hh-accent-soft); box-shadow: inset 0 0 0 2px var(--hh-accent); }
+.hh-empty b { font-family: var(--hh-display); font-size: 1.1rem; font-weight: 640; }
+
+/* ---- progress ring: fills on load (needs @property; elsewhere it just appears) ---- */
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes hh-ring-fill { from { --p: 0; } }
+.hh-ring { animation: hh-ring-fill 0.9s var(--hh-ease) both; background: conic-gradient(var(--hh-accent) calc(var(--p) * 1%), var(--hh-accent-soft) 0); }
+.hh-ring b { font-size: 1.05rem; color: var(--hh-text); }
+.hh-fill, .hh-bar > i { transition: width 0.5s var(--hh-ease); }
+
+/* ---- entrance: one calm cascade for the hero and the stat tiles ---- */
+@keyframes hh-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.hh-hero2 { animation: hh-rise 0.45s var(--hh-ease) both; }
+.hh-tile { animation: hh-rise 0.4s var(--hh-ease) both; }
+.hh-tile:nth-child(2) { animation-delay: 0.06s; } .hh-tile:nth-child(3) { animation-delay: 0.12s; }
+.hh-tile:nth-child(4) { animation-delay: 0.18s; }
+
+/* ---- sign-in ---- */
+.hh-login-brand { font-size: 2.6rem; font-weight: 700; letter-spacing: -0.03em; color: var(--hh-accent); line-height: 1; margin: 1.2rem 0 0.35rem; }
+.hh-login-sub { color: var(--hh-muted); font-size: 1rem; margin-bottom: 1rem; max-width: 40ch; }
+[class*="st-key-card_login"] { max-width: 26rem; padding: 1.1rem 1.2rem; border-left-width: 1px; border-left-color: var(--hh-line); }
+[class*="st-key-card_login"] [data-testid="stForm"] { border: 0; padding: 0; }
+
+/* ---- phone rail: labels were ~9px ---- */
+@media (max-width: 800px) {
+  [class*="st-key-tabbar"] a p { font-size: 0.68rem; }
+  #root .stApp h1, #root .stApp [data-testid="stHeading"] h1 { font-size: 1.65rem !important; }
+  .hh-hero2 .hh-hi { font-size: 1.5rem; }
+}
+
+/* ---- choice controls: pills, segmented controls, tabs ----
+   In this Streamlit build pills and segmented controls are <button role="radio" aria-checked>.
+   Selected text uses the darker --hh-accent-text: the plain accent on its own tint was 3.9:1. */
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) button[role="radio"] { min-height: 2.8rem; font-weight: 500; padding-inline: 0.6rem; transition: background-color 0.2s var(--hh-ease), border-color 0.2s var(--hh-ease), color 0.2s var(--hh-ease); }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) button[role="radio"][aria-checked="true"] {
+  color: var(--hh-accent-text); background: var(--hh-accent-soft); border-color: var(--hh-accent);
+}
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) button[role="radio"][aria-checked="true"] p { color: inherit; }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) button[role="radio"]:not([aria-checked="true"]):hover { background: var(--hh-accent-soft); }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-testid="stTabs"] [role="tab"] { min-height: 2.8rem; font-weight: 600; }
+:is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-testid="stTabs"] [role="tab"][aria-selected="true"], :is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color: var(--hh-accent-text); }
+@media (max-width: 640px) {
+  /* tab strips scroll sideways on a phone: fade the right edge so a cut-off tab reads as "more" */
+  :is(.stApp, [data-testid="stDialog"], [data-baseweb="popover"]) [data-testid="stTabs"] [role="tablist"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent); }
+}
+
+/* ---- Grocery keeps its own green identity (selected states, trolley, + buttons) ---- */
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) button[role="radio"][aria-checked="true"] {
+  color: var(--hh-shop-text); background: var(--hh-shop-soft); border-color: var(--hh-shop);
+}
+/* the older green rule only matched exactly "stBaseButton-primary"; form submits ("...FormSubmit") need it too */
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] {
+  background: var(--hh-shop); background: linear-gradient(135deg, var(--hh-shop), var(--hh-shop-2)); box-shadow: 0 10px 20px -12px var(--hh-shop);
+}
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"],
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] p {
+  color: var(--hh-on-shop);
+}
+[class*="st-key-pcard_"] [data-testid="stBaseButton-secondary"], [class*="st-key-pcard_"] [data-testid="stBaseButton-secondary"] p { color: var(--hh-on-shop); }
+[class*="st-key-pcard_"][class*="__in"] [data-testid="stBaseButton-secondary"], [class*="st-key-pcard_"][class*="__in"] [data-testid="stBaseButton-secondary"] p { color: var(--hh-shop-text); }
+.hh-total { color: var(--hh-shop-text); }
+
+/* accent-toned badges ("Tomorrow", "Event"...) read as text on a tint, so they use the darker text token */
+.hh-t-accent { --c: var(--hh-accent-text); }
+
+/* ---- destructive confirm: the final "Yes, delete forever" is solid, the opener stays a quiet outline ---- */
+[class*="st-key-del_"][class*="_yes"] [data-testid^="stBaseButton"],
+[class*="st-key-del_"][class*="_yes"] [data-testid^="stBaseButton"] p {
+  background: var(--hh-danger); border-color: var(--hh-danger); color: var(--hh-on-danger); font-weight: 700;
+}
+[class*="st-key-del_"][class*="_yes"] [data-testid^="stBaseButton"]:hover { filter: brightness(1.08); }
+
+/* ---- small details ---- */
+.hh-av { color: var(--hh-on-av); font-size: 0.7rem; width: 1.25rem; height: 1.25rem; flex-basis: 1.25rem; }
+.hh-tile span { display: block; line-height: 1.25; margin-top: 0.1rem; }
+/* "today" marker on a day heading (Meals) */
+.hh-section.hh-today::after { content: "Today"; font: 700 0.66rem/1 var(--hh-font); letter-spacing: 0.07em; text-transform: uppercase;
+  color: var(--hh-on-accent); background: var(--hh-accent); padding: 0.28rem 0.55rem; border-radius: 99px; }
+
+/* ---- loading: a slim bar across the top while a rerun is in flight (Supabase free tier can be slow) ----
+   Streamlit marks the app root with data-test-script-state="running". With reduced motion the bar
+   still shows, just without the sweep. */
+@keyframes hh-sweep { from { background-position: -45% 0; } to { background-position: 145% 0; } }
+[data-testid="stApp"][data-test-script-state="running"]::before {
+  content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 1002; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--hh-accent), transparent) no-repeat; background-size: 45% 100%;
+  animation: hh-sweep 1.1s linear infinite;
+}
+
+/* ---- users who ask for less motion get none ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .hh-tile:hover, [data-testid^="stBaseButton-primary"]:hover { transform: none; }
+}
+@media (forced-colors: active) {
+  .hh-badge, .hh-empty, [class*="st-key-card_"] { border: 1px solid CanvasText; }
+}

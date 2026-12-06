@@ -41,6 +41,8 @@ def _prepare_export(repo: Repository) -> None:
 
 
 ACCENT_NAMES = tuple(theme.ACCENTS)
+# "teal" is the stored key for the default accent (the DB constraint predates the palette change).
+ACCENT_LABELS = {"teal": "Clay"}
 PIN_MAX = 6
 
 
@@ -62,7 +64,8 @@ def _look(repo: Repository) -> None:
     st.caption("Only you see these; Nick and Natalie each have their own.")
     titles = {p[3]: p[1] for p in nav.PAGES}
     st.segmented_control("Accent colour", ACCENT_NAMES, default=prefs.accent,
-                         format_func=str.title, key="lk_accent", width="stretch")
+                         format_func=lambda name: ACCENT_LABELS.get(name, name.title()),
+                         key="lk_accent", width="stretch")
     st.multiselect("Shortcuts on Today (max 6)", [p for p in titles if p != "today"],
                    default=[p for p in prefs.pinned if p in titles],
                    format_func=titles.get, max_selections=PIN_MAX, key="lk_pins")

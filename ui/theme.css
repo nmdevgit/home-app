@@ -1,9 +1,13 @@
+/* Web fonts (Fraunces display + Figtree body). @import must come first; display=swap with system
+   fallbacks (see polish.css) means a blocked or slow font host never delays the page. */
+@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,560;9..144,640;9..144,720&display=swap");
 /* Home app design system. Fixed constant: never interpolate user text into this file.
    Compatibility notes (iPhone Safari / Samsung Internet / Chrome Android):
    - inputs stay 16px so iOS never zooms the page on focus
    - color-mix() always has a plain rgba() fallback line before it (older Safari/Samsung)
    - env(safe-area-inset-*) for notches; touch-action avoids double-tap-zoom delay
-   - system font stack: SF on iPhone, Roboto/One UI on Samsung, nothing downloaded */
+   - fonts: Figtree + Fraunces from Google Fonts (display=swap), system fallbacks in polish.css
+   - polish.css (loaded after this file) holds the current palette, type and focus styles */
 :root {
   color-scheme: light dark;
   --hh-nick: #4263eb; --hh-natalie: #d6336c; --hh-either: #7a8793;

@@ -138,13 +138,20 @@ def render() -> None:
     _add_form(repo)
     query = st.text_input("Search", key="t_search", placeholder="Search title or notes",
                           label_visibility="collapsed")
-    scope = st.segmented_control("Show", ["Mine", "All"], default="All", key="t_scope")
-    status = st.segmented_control("Status", ["Open", "Done"], default="Open", key="t_status")
+    with st.container(horizontal=True, key="chips_filters"):
+        scope = st.segmented_control("Show", ["Mine", "All"], default="All", key="t_scope")
+        status = st.segmented_control("Status", ["Open", "Done"], default="Open", key="t_status")
     tasks: list[Task] = load(lambda: repo.list_tasks(include_done=True, limit=LIMIT))
     now_day = today()
     shown = filter_tasks(tasks, me, scope != "All", status == "Done")
     shown = sort_tasks(search_tasks(shown, query))
-    if not shown:
+    term = (query or "").strip()
+    if shown and term:
+        st.caption(f"{len(shown)} match{'' if len(shown) == 1 else 'es'} for '{term[:40]}'")
+    if not shown and term:
+        theme.empty(f"No task matches '{term[:40]}'",
+                    "Try a shorter word, or clear the search to see everything.")
+    elif not shown:
         theme.empty("Nothing here", "Tap the + button to add one.")
     elif st.toggle("Select several", key="t_select"):
         _select_mode(repo, shown, now_day)
