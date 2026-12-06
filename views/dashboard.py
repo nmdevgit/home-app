@@ -8,11 +8,11 @@ import streamlit as st
 from core import clock
 from core.repo import EventOccurrence, Meal, Repository, Task
 from core.rules import expense_balance_cents
-from ui import nav, planner, state, theme
+from ui import nav, planner, quick_dialog, state, theme
 from ui.common import load, now_local, show_flash, today
 from ui.grouping import bucket_of
 from ui.money import format_cents
-from ui.taskui import load_subtasks, task_card
+from ui.taskui import load_subtasks, move_overdue_bar, task_card
 
 ATTENTION_MAX = 5
 
@@ -56,7 +56,11 @@ def _dinner_card(repo: Repository, now: date) -> None:
     theme.section("Tonight's dinner")
     with st.container(key="card_dash_dinner"):
         if not dinners:
-            st.caption("Nothing planned yet. Add one on the Meals page.")
+            st.caption("Nothing planned yet.")
+            pages = st.session_state.get(nav.PAGES_KEY, {})
+            if "meals" in pages:
+                st.page_link(pages["meals"], label="Plan this week's meals",
+                             icon=":material/restaurant:")
         for meal in dinners:
             st.write(f"**{meal.title}**")
 
@@ -140,18 +144,25 @@ def render() -> None:
         return
     _tiles(repo, open_tasks, now)
     _shortcuts()
-    if overdue:
-        theme.section("Overdue", len(overdue), "bad")
-        _task_cards(repo, overdue, "dash_over", now)
-    theme.section("Due today", len(due_today))
-    if due_today:
-        _task_cards(repo, due_today, "dash_today", now)
-    else:
-        theme.empty("Nothing due today", "Enjoy it, or pick something from Tasks.")
-    _day_events(repo, now)
-    _coming_up(repo, now)
-    _dinner_card(repo, now)
-    _recent(repo)
-    if attention:
-        theme.section("Needs attention", len(attention))
-        _task_cards(repo, attention, "dash_attn", now)
+    # Desktop: tasks on the left, context on the right. Phone: the columns stack (see theme CSS).
+    with st.container(key="today_cols"):
+        left, right = st.columns([3, 2], gap="large")
+    with left:
+        if overdue:
+            theme.section("Overdue", len(overdue), "bad")
+            move_overdue_bar(repo, overdue, now, "today")
+            _task_cards(repo, overdue, "dash_over", now)
+        theme.section("Due today", len(due_today))
+        if due_today:
+            _task_cards(repo, due_today, "dash_today", now)
+        else:
+            theme.empty("Nothing due today", "Enjoy it, or add something for today.")
+            quick_dialog.cta("Add a task", "Task", "cta_today")
+        _day_events(repo, now)
+        if attention:
+            theme.section("Needs attention", len(attention))
+            _task_cards(repo, attention, "dash_attn", now)
+    with right:
+        _coming_up(repo, now)
+        _dinner_card(repo, now)
+        _recent(repo)

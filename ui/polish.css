@@ -205,6 +205,19 @@
 }
 [class*="st-key-del_"][class*="_yes"] [data-testid^="stBaseButton"]:hover { filter: brightness(1.08); }
 
+/* ---- Today: tasks left, context right on a wide screen; one column on a phone/tablet.
+   (The global min-width:0 rule stops Streamlit's own column wrapping, so stack explicitly.) ---- */
+@media (max-width: 900px) {
+  [class*="st-key-today_cols"] [data-testid="stHorizontalBlock"] { flex-direction: column; gap: 0; }
+  [class*="st-key-today_cols"] [data-testid="stColumn"] { width: 100% !important; flex: 1 1 auto !important; }
+}
+@media (min-width: 901px) {
+  [class*="st-key-today_cols"] [data-testid="stColumn"]:last-child .hh-section:first-child { margin-top: 0.2rem; }
+}
+/* reschedule chips inside a task card */
+[class*="st-key-mv_"] { align-items: center; gap: 0.35rem; }
+[class*="st-key-mv_"] [data-testid^="stBaseButton"] { min-height: 2.4rem; padding-inline: 0.8rem; }
+
 /* ---- small details ---- */
 .hh-av { color: var(--hh-on-av); font-size: 0.7rem; width: 1.25rem; height: 1.25rem; flex-basis: 1.25rem; }
 .hh-tile span { display: block; line-height: 1.25; margin-top: 0.1rem; }

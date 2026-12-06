@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 import streamlit as st
 
@@ -64,6 +64,41 @@ def _add_sub(repo: Repository, task_id: str) -> None:
     title = str(st.session_state.get(f"sn_{task_id}", "")).strip()
     if title:
         run(repo.add_subtask, task_id, title)
+
+
+BULK_MAX = 50  # the repository caps bulk updates at 50 ids
+
+
+def _move_to(repo: Repository, ids: list[str], day: date, ok: str) -> None:
+    run(repo.bulk_update_tasks, ids, due_date=day, ok=ok)
+
+
+def reschedule_chips(repo: Repository, task: Task, prefix: str, today: date) -> None:
+    """One-tap 'Today / Tomorrow / Next week' for an open task (hides the one it is already on)."""
+    if task.status != "open":
+        return
+    options = (("Today", 0), ("Tomorrow", 1), ("Next week", 7))
+    with st.container(horizontal=True, key=f"mv_{prefix}_{task.id}"):
+        st.caption("Move to")
+        for label, offset in options:
+            day = today + timedelta(days=offset)
+            if task.due_date == day:
+                continue
+            st.button(label, key=f"mv_{prefix}_{task.id}_{offset}", width="content",
+                      on_click=_move_to, args=(repo, [task.id], day, f"Moved to {day:%a %d %b}."))
+
+
+def move_overdue_bar(repo: Repository, tasks: list[Task], today: date, key: str) -> None:
+    """'Move all N to today' behind a confirm: it replaces their original due dates."""
+    ids = [t.id for t in tasks][:BULK_MAX]
+    if not ids:
+        return
+    label = f"Move all {len(ids)} to today"
+    with st.popover(label, icon=":material/event_repeat:", width="content"):
+        st.markdown(f"**Move {len(ids)} overdue task{'s' if len(ids) != 1 else ''} to today?**  \n"
+                    "Their original due dates are replaced.")
+        st.button("Yes, move to today", key=f"mvall_{key}", width="stretch", type="primary",
+                  on_click=_move_to, args=(repo, ids, today, f"Moved {len(ids)} to today."))
 
 
 def _fields(prefix: str) -> dict[str, object]:
@@ -183,9 +218,13 @@ def task_card(
         )
         if not details:
             return
+        first_note = next((ln.strip() for ln in task.notes.splitlines() if ln.strip()), "")
+        if first_note:  # visible without opening the card
+            st.caption(first_note[:90] + ("..." if len(first_note) > 90 else ""))
         with st.expander("Steps, edit, delete", icon=":material/more_horiz:"):
             if task.notes:
                 st.write(task.notes)
+            reschedule_chips(repo, task, prefix, today)
             _subtasks(repo, task, subs)
             st.divider()
             _edit_form(repo, task)

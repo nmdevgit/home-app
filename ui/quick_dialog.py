@@ -15,7 +15,7 @@ from streamlit.errors import StreamlitAPIException
 from core.errors import RepositoryError
 from core.quickadd import parse_quick_grocery, parse_quick_task
 from core.repo import Repository
-from ui import theme
+from ui import state, theme
 from ui.common import FLASH_KEY, bump, flash, friendly, gkey, run, today
 from ui.money import parse_cents
 
@@ -180,8 +180,9 @@ def _expense(repo: Repository, me: str) -> None:
 
 
 @st.dialog("Quick add")
-def quick_add(repo: Repository, me: str) -> None:
-    kind = st.segmented_control("Type", list(KINDS), default="Task", key="qa_kind",
+def quick_add(repo: Repository, me: str, start: str = "Task") -> None:
+    start = start if start in KINDS else "Task"
+    kind = st.segmented_control("Type", list(KINDS), default=start, key="qa_kind",
                                 width="stretch", label_visibility="collapsed",
                                 format_func=lambda k: f"{KIND_ICONS[k]} {k}") or "Task"
     try:
@@ -196,3 +197,12 @@ def quick_add(repo: Repository, me: str) -> None:
     except RepositoryError as exc:
         st.error(friendly(exc))
 
+
+
+def cta(label: str, kind: str, key: str) -> None:
+    """A real button for an empty state: opens the quick-add sheet on the right tab."""
+    repo, me = state.current_repo(), state.current_user()
+    if repo is None or me is None:
+        return
+    if st.button(label, icon=":material/add:", key=key, type="primary", width="stretch"):
+        quick_add(repo, me, kind)

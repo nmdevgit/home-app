@@ -63,6 +63,25 @@ def split_items(text: str) -> list[str]:
     return [p.strip() for p in re.split(r"[,\n;]+", text) if p.strip()][:30]
 
 
+def list_as_text(items: list[GroceryItem]) -> str:
+    """Plain-text shopping list for pasting into a message: unchecked items, grouped by aisle.
+
+    Items already in the trolley are left out (they are picked). '' when nothing is left.
+    """
+    todo = [i for i in items if not i.checked]
+    if not todo:
+        return ""
+    lines = ["Shopping list"]
+    for cat in CATEGORY_ORDER:
+        group = [i for i in todo if i.category == cat]
+        if not group:
+            continue
+        lines += ["", _CAT_NAME.get(cat, cat.title())]
+        lines += [f"- {i.name}" + (f" ({i.quantity.strip()})" if i.quantity.strip() else "")
+                  for i in group]
+    return "\n".join(lines)
+
+
 # ---- callbacks (each mutates the repo; the next run re-queries) -------------------------------
 def _add_many(repo: Repository, key: str) -> None:
     pieces = split_items(str(st.session_state.get(key, "")))
@@ -264,6 +283,11 @@ def _shop(repo: Repository, items: list[GroceryItem]) -> None:
                          placeholder="milk, 2 bread, 500g mince\n(commas or new lines)")
             st.form_submit_button("Add to list", type="primary", icon=":material/add:",
                                   width="stretch", on_click=_add_many, args=(repo, form_key))
+    text = list_as_text(items)
+    if text:
+        with st.expander("Copy list as text", icon=":material/content_copy:"):
+            st.caption("Tap the copy icon in the corner, then paste it into a message.")
+            st.code(text, language=None)
     if items:
         with st.expander("Edit or delete items", icon=":material/edit:"):
             for item in items:

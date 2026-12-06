@@ -45,7 +45,7 @@ def _repo(at: AppTest) -> FakeRepo:
 
 def test_nav_has_exactly_five_items() -> None:
     assert nav.TABS == ("today", "tasks", "grocery", "calendar", "more")
-    assert nav.APP_VERSION == "r6-polish"
+    assert nav.APP_VERSION == "r7-shortcuts"
     for gone in ("agenda", "bills", "templates", "goals"):
         assert gone not in nav.url_paths()
 

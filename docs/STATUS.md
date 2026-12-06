@@ -84,3 +84,14 @@ Scope: look and feel, UX, accessibility, small functional upgrades. No routes, d
   6. Any contrast script must skip gradient buttons (it reads them as white-on-cream); tests/test_theme_css.py covers those pairs numerically instead.
 - Verified in a real browser (Playwright, dev mode) at 390 and 1280-1440 wide, light and dark, all 13 pages: no horizontal overflow, contrast audit clean, keyboard focus visible, reduced-motion switches animation off.
 - Still open / ideas: merge the five stacked CSS layers into one; bundle the fonts instead of loading them from Google; Settings accent control could show colour swatches; Today could take a real "add" CTA inside empty states.
+
+## ROUND 7 - shortcuts and visibility (frontend only, no migrations)
+- Task cards: first line of notes shown under the title; "Move to Today / Tomorrow / Next week" chips inside the card.
+- Overdue groups (Tasks + Today): "Move all N to today" behind a confirm (bulk_update_tasks, max 50).
+- Tasks page: Due filter pills with live counts (only buckets that have tasks); hidden in the Done view.
+- Empty states now have a real button that opens quick add on the right tab (`quick_dialog.cta`).
+- Grocery: "Copy list as text" (unchecked items by aisle, `views.grocery.list_as_text`).
+- Meals: "Repeat last week (N)" with confirm; skips meals already planned (`grouping.plan_meal_copy`).
+- Today: two columns on desktop (tasks left, dinner/coming up/recent right); stacks under 900px.
+- APP_VERSION = "r7-shortcuts". Tests: tests/test_round7_logic.py, tests/test_ui_round7.py.
+- Lesson: AppTest ButtonGroup.set_value takes the option *value* (e.g. "overdue"), not the formatted label; tests pin core.clock.today() to 2025-01-01.

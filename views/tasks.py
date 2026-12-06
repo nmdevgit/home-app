@@ -7,10 +7,19 @@ from datetime import date, timedelta
 import streamlit as st
 
 from core.repo import Repository, Task
-from ui import state, theme
+from ui import quick_dialog, state, theme
 from ui.common import bump, confirm_delete, gkey, load, run, set_undo, show_flash, today
-from ui.grouping import SCHEDULE_ORDER, filter_tasks, group_schedule, search_tasks, sort_tasks
-from ui.taskui import _fields, load_subtasks, task_card, widgets
+from ui.grouping import (
+    DUE_FILTERS,
+    SCHEDULE_ORDER,
+    due_counts,
+    filter_by_due,
+    filter_tasks,
+    group_schedule,
+    search_tasks,
+    sort_tasks,
+)
+from ui.taskui import _fields, load_subtasks, move_overdue_bar, task_card, widgets
 
 LIMIT = 300
 
@@ -41,8 +50,23 @@ def _render_groups(repo: Repository, shown: list[Task], status: str | None) -> N
     titles = dict(SCHEDULE_ORDER)
     for key, items in group_schedule(shown, now).items():
         theme.section(titles[key], len(items), "bad" if key == "overdue" else "")
+        if key == "overdue":
+            move_overdue_bar(repo, items, now, "tasks")
         for task in items:
             task_card(repo, task, "tasks", now, subs.get(task.id, []))
+
+
+def _due_filter(shown: list[Task], now: date, done_view: bool) -> list[Task]:
+    """'All / Overdue / Today ...' chips with live counts; only buckets that have tasks appear."""
+    counts = due_counts(shown, now)
+    if done_view or len(counts) < 2:
+        return shown
+    keys = ["all", *[k for k, _ in DUE_FILTERS if k in counts]]
+    names = dict(DUE_FILTERS)
+    labels = {"all": f"All ({len(shown)})"} | {k: f"{names[k]} ({counts[k]})" for k in keys[1:]}
+    pick = st.pills("Due", keys, default="all", key="t_due", selection_mode="single",
+                    format_func=labels.get, label_visibility="collapsed")
+    return filter_by_due(shown, now, pick)
 
 
 def _selected(shown: list[Task]) -> list[str]:
@@ -145,6 +169,7 @@ def render() -> None:
     now_day = today()
     shown = filter_tasks(tasks, me, scope != "All", status == "Done")
     shown = sort_tasks(search_tasks(shown, query))
+    shown = _due_filter(shown, now_day, status == "Done")
     term = (query or "").strip()
     if shown and term:
         st.caption(f"{len(shown)} match{'' if len(shown) == 1 else 'es'} for '{term[:40]}'")
@@ -152,7 +177,8 @@ def render() -> None:
         theme.empty(f"No task matches '{term[:40]}'",
                     "Try a shorter word, or clear the search to see everything.")
     elif not shown:
-        theme.empty("Nothing here", "Tap the + button to add one.")
+        theme.empty("Nothing here", "Add a task and it shows up here.")
+        quick_dialog.cta("Add a task", "Task", "cta_tasks")
     elif st.toggle("Select several", key="t_select"):
         _select_mode(repo, shown, now_day)
         return

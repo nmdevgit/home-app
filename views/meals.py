@@ -11,6 +11,7 @@ from ui.common import (
     archive_item,
     bump,
     confirm_delete,
+    flash,
     gkey,
     load,
     run,
@@ -19,7 +20,7 @@ from ui.common import (
     today,
     version,
 )
-from ui.grouping import week_start
+from ui.grouping import plan_meal_copy, week_start
 
 SLOTS = ("breakfast", "lunch", "dinner")
 LIMIT = 100
@@ -87,6 +88,28 @@ def _meal_details(repo: Repository, meal: Meal) -> None:
                        ok="Meal deleted.")
 
 
+def _do_copy(repo: Repository, plan: list[tuple[date, str, str, str]]) -> None:
+    added = sum(1 for day, title, ingredients, slot in plan
+                if run(repo.add_meal, day, title, ingredients, slot))
+    if added:
+        flash(f"Copied {added} meal{'s' if added != 1 else ''} from last week.", "ok")
+
+
+def _copy_last_week(repo: Repository, week: date, meals: list[Meal]) -> None:
+    """Repeat last week's plan into this one; meals already planned are left alone."""
+    previous: list[Meal] = load(lambda: repo.list_meals(week - timedelta(days=7),
+                                                      week - timedelta(days=1), limit=LIMIT))
+    plan = plan_meal_copy(previous, meals)
+    if not plan:
+        return
+    with st.popover(f"Repeat last week ({len(plan)})", icon=":material/content_copy:",
+                    width="stretch"):
+        st.markdown(f"**Copy {len(plan)} meal{'s' if len(plan) != 1 else ''} from last week?**  \n"
+                    "Anything already planned this week is kept.")
+        st.button("Yes, copy them", key="m_copy_last", type="primary", width="stretch",
+                  on_click=_do_copy, args=(repo, plan))
+
+
 def _add_form(week: date) -> None:
     repo = state.current_repo()
     with st.expander("Add a meal"):
@@ -119,6 +142,7 @@ def render() -> None:
     st.caption(theme.week_label(week))
     _add_form(week)
     meals: list[Meal] = load(lambda: repo.list_meals(week, end, limit=LIMIT))
+    _copy_last_week(repo, week, meals)
     slot_rank = {s: n for n, s in enumerate(SLOTS)}
     for offset in range(7):
         day = week + timedelta(days=offset)

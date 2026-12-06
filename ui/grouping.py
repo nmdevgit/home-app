@@ -131,3 +131,47 @@ def group_schedule(tasks: Iterable[Task], today: date) -> dict[str, list[Task]]:
     for task in sort_tasks(tasks):
         out[schedule_bucket(task, today)].append(task)
     return {key: items for key, items in out.items() if items}
+
+
+DUE_FILTERS = (
+    ("overdue", "Overdue"),
+    ("today", "Today"),
+    ("week", "This week"),
+    ("later", "Later"),
+    ("none", "No date"),
+)
+
+
+def due_counts(tasks: Iterable[Task], today: date) -> dict[str, int]:
+    """How many tasks sit in each schedule bucket; empty buckets are omitted."""
+    counts: dict[str, int] = {}
+    for task in tasks:
+        key = schedule_bucket(task, today)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def filter_by_due(tasks: Iterable[Task], today: date, key: str | None) -> list[Task]:
+    """Keep only tasks in one schedule bucket; None or 'all' keeps everything."""
+    if key in (None, "all"):
+        return list(tasks)
+    return [t for t in tasks if schedule_bucket(t, today) == key]
+
+
+def plan_meal_copy(previous: Iterable[Any], existing: Iterable[Any],
+                   days: int = 7) -> list[tuple[date, str, str, str]]:
+    """(day, title, ingredients, slot) rows to add so `previous` repeats `days` later.
+
+    A meal is skipped when the target day already has the same slot and title (any case), so
+    pressing the button twice, or after planning by hand, never creates duplicates.
+    """
+    have = {(m.day, m.slot, m.title.strip().lower()) for m in existing}
+    plan: list[tuple[date, str, str, str]] = []
+    for meal in sorted(previous, key=lambda m: (m.day, m.slot, m.title.lower())):
+        target = meal.day + timedelta(days=days)
+        sig = (target, meal.slot, meal.title.strip().lower())
+        if sig in have:
+            continue
+        have.add(sig)
+        plan.append((target, meal.title, meal.ingredients, meal.slot))
+    return plan
