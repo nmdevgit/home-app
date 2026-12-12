@@ -180,15 +180,15 @@
 }
 
 /* ---- Grocery keeps its own green identity (selected states, trolley, + buttons) ---- */
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) button[role="radio"][aria-checked="true"] {
+.stApp:has([class*="st-key-card_g_add"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) button[role="radio"][aria-checked="true"] {
   color: var(--hh-shop-text); background: var(--hh-shop-soft); border-color: var(--hh-shop);
 }
 /* the older green rule only matched exactly "stBaseButton-primary"; form submits ("...FormSubmit") need it too */
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] {
+.stApp:has([class*="st-key-card_g_add"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] {
   background: var(--hh-shop); background: linear-gradient(135deg, var(--hh-shop), var(--hh-shop-2)); box-shadow: 0 10px 20px -12px var(--hh-shop);
 }
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"],
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] p {
+.stApp:has([class*="st-key-card_g_add"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"],
+.stApp:has([class*="st-key-card_g_add"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] p {
   color: var(--hh-on-shop);
 }
 .hh-total { color: var(--hh-shop-text); }

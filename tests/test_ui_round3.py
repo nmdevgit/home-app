@@ -67,6 +67,7 @@ def _run(page: str, backend: str = "fake") -> AppTest:
     at = AppTest.from_function(_script, default_timeout=20)
     at.session_state["page"] = page
     at.session_state["backend"] = backend
+    at.session_state["g_open"] = {"dairy"}  # aisles start closed
     return at.run()
 
 

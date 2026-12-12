@@ -174,7 +174,8 @@ def run_value(action: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
 
 
 def confirm_delete(key: str, action: Callable[..., Any], *args: Any, what: str = "this",
-                   ok: str = "Deleted.", label: str = "Delete", block: bool = True) -> None:
+                   ok: str = "Deleted.", label: str = "Delete", block: bool = True,
+                   help: str | None = None) -> None:
     """Danger popover: 'Delete forever?' then a red confirm button calling `action(*args)`.
 
     The wrapper container key starts with `del_` so theme.css can paint it red.
@@ -184,7 +185,7 @@ def confirm_delete(key: str, action: Callable[..., Any], *args: Any, what: str =
 
     with st.container(key=f"del_{key}"):
         width = "stretch" if block else "content"
-        with st.popover(label, icon=":material/delete_forever:", width=width):
+        with st.popover(label, icon=":material/delete_forever:", width=width, help=help):
             st.markdown(f"**Delete forever?**  \nThis permanently removes {what}. "
                         "It cannot be undone.")
             st.button("Yes, delete forever", key=f"del_{key}_yes", on_click=_go,

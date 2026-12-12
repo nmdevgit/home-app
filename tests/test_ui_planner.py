@@ -7,6 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 from tests.ui_fake import FakeRepo
 from ui import nav
+from ui.grouping import CATEGORY_ORDER
 
 
 def _script() -> None:
@@ -36,6 +37,7 @@ def _script() -> None:
 def _run(page: str) -> AppTest:
     at = AppTest.from_function(_script, default_timeout=20)
     at.session_state["page"] = page
+    at.session_state["g_open"] = set(CATEGORY_ORDER)  # aisles start closed
     return at.run()
 
 
@@ -45,7 +47,7 @@ def _repo(at: AppTest) -> FakeRepo:
 
 def test_nav_has_exactly_five_items() -> None:
     assert nav.TABS == ("today", "tasks", "grocery", "calendar", "more")
-    assert nav.APP_VERSION == "r8-grocery-list"
+    assert nav.APP_VERSION == "r9-aisle-dropdowns"
     for gone in ("agenda", "bills", "templates", "goals"):
         assert gone not in nav.url_paths()
 

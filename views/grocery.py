@@ -1,4 +1,4 @@
-"""Grocery: add at the top, a compact A-Z list per aisle (edit on the row), a trolley view."""
+"""Grocery: add at the top, aisle drop-downs with A-Z rows (edit on the row), a trolley view."""
 from __future__ import annotations
 
 import re
@@ -26,6 +26,7 @@ from ui.money import format_cents, parse_cents
 LIMIT = 300
 VIEW_KEY = "g_view"
 EDIT_KEY = "g_edit"  # id of the row whose editor is open
+OPEN_KEY = "g_open"  # aisles the user has expanded
 CATS: tuple[tuple[str, str, str], ...] = (
     ("all", "All", ":material/apps:"),
     ("produce", "Fruit & veg", ":material/nutrition:"),
@@ -194,6 +195,10 @@ def _save(repo: Repository, item_id: str, key: str) -> None:
         st.session_state.pop(EDIT_KEY, None)  # stays open on failure so nothing typed is lost
 
 
+def _toggle_aisle(cat: str) -> None:
+    st.session_state[OPEN_KEY] = st.session_state.get(OPEN_KEY, set()) ^ {cat}
+
+
 def _toggle_edit(item_id: str) -> None:
     if st.session_state.get(EDIT_KEY) == item_id:
         st.session_state.pop(EDIT_KEY)
@@ -231,22 +236,36 @@ def _row(repo: Repository, item: GroceryItem) -> None:
             tail = f" :gray[· {' · '.join(detail)}]" if detail else ""
             st.markdown(f"**{item.name}**{tail}", width="stretch")
             st.button("", icon=":material/more_vert:", key=f"gp_e_{item.id}",
-                      on_click=_toggle_edit, args=(item.id,), help=f"Edit or delete {item.name}")
+                      on_click=_toggle_edit, args=(item.id,), help=f"Edit {item.name}")
+            confirm_delete(f"gro_{item.id}", repo.delete_grocery, item.id, what=item.name,
+                           ok="Item deleted.", label="", block=False, help=f"Delete {item.name}")
         if st.session_state.get(EDIT_KEY) == item.id:
             _edit(repo, item)
 
 
-def _list(repo: Repository, shown: list[GroceryItem]) -> None:
-    """Rows grouped by aisle, A-Z inside each; ticking an item never moves it."""
+def _list(repo: Repository, shown: list[GroceryItem], expand_all: bool) -> None:
+    """One drop-down per aisle that has items, A-Z inside; ticking an item never moves it.
+
+    Buttons with our own open set rather than st.expander: an expander is rebuilt (and snaps
+    shut) when the count in its label changes. Closed aisles render no rows at all.
+    """
+    opened = st.session_state.get(OPEN_KEY, set())
     with st.container(key="g_list"):
         for cat in CATEGORY_ORDER:
             group = sorted((i for i in shown if i.category == cat),
                            key=lambda i: (i.name.casefold(), i.created_at))
             if not group:
                 continue
-            theme.section(_CAT_NAME[cat], len(group))
-            for item in group:
-                _row(repo, item)
+            is_open = expand_all or cat in opened
+            in_cart = sum(i.checked for i in group)
+            tail = f" · {in_cart} in trolley" if in_cart else ""
+            st.button(f"{_CAT_LABEL[cat]} ({len(group)}){tail}", key=f"gaisle_{cat}",
+                      icon=":material/expand_less:" if is_open else ":material/expand_more:",
+                      icon_position="right", on_click=_toggle_aisle, args=(cat,),
+                      width="stretch", disabled=expand_all)
+            if is_open:
+                for item in group:
+                    _row(repo, item)
 
 
 def _add_form(repo: Repository) -> None:
@@ -268,8 +287,8 @@ def _frequent(repo: Repository) -> None:
     if not freq:
         return
     st.session_state["g_freq_cats"] = {name: cat for name, cat in freq}
-    theme.section("Frequently bought")
-    with st.container(key="g_freqrow"):
+    with st.expander("Frequently bought", icon=":material/history:"), \
+            st.container(key="g_freqrow"):
         st.pills("Frequently bought", [name for name, _ in freq], key="g_freq",
                  selection_mode="single", label_visibility="collapsed",
                  on_change=_readd, args=(repo, "g_freq"))
@@ -283,8 +302,6 @@ def _edit(repo: Repository, item: GroceryItem) -> None:
                  format_func=_CAT_NAME.get, key=f"{key}_c")
     st.button("Save", key=f"{key}_s", type="primary", on_click=_save,
               args=(repo, item.id, key), width="stretch")
-    confirm_delete(f"gro_{item.id}", repo.delete_grocery, item.id, what=item.name,
-                   ok="Item deleted.")
 
 
 def _cart_bar(items: list[GroceryItem]) -> None:
@@ -305,15 +322,10 @@ def _shop(repo: Repository, items: list[GroceryItem]) -> None:
     _add_form(repo)
     query = st.text_input("Search the list", key="g_q", placeholder="Search your list",
                           icon=":material/search:", label_visibility="collapsed")
-    with st.container(key="g_cats"):
-        cat = st.pills("Aisle", [c[0] for c in CATS], default="all", key="g_cat",
-                       selection_mode="single", format_func=_CAT_LABEL.get,
-                       label_visibility="collapsed") or "all"
     needle = query.strip().lower()
-    shown = [i for i in items
-             if (cat == "all" or i.category == cat) and needle in i.name.lower()]
+    shown = [i for i in items if needle in i.name.lower()]
     if shown:
-        _list(repo, shown)
+        _list(repo, shown, expand_all=bool(needle))  # a search shows its matches straight away
     elif needle:
         theme.empty("Not on your list", f"Add '{query.strip()[:40]}' below.")
         aisle_key = f"g_aisle_{needle}"  # per search, so a pick never carries over

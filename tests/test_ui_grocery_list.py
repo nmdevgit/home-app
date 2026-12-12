@@ -32,17 +32,38 @@ def test_items_are_alphabetical_within_an_aisle_and_ticking_keeps_order() -> Non
     assert at.button(key=f"gp_x_{_id(at, 'Apple')}")
 
 
-def test_edit_and_delete_from_the_row() -> None:
+def test_edit_from_the_row_and_delete_without_opening_the_editor() -> None:
     at = _run("grocery")
     milk = _id(at, "Milk")
-    assert not [b for b in at.button if b.key == f"del_gro_{milk}_yes"]
     at.button(key=f"gp_e_{milk}").click().run()
     name = next(t for t in at.text_input if t.key.startswith(f"ge_{milk}") and t.key.endswith("_n"))
     name.set_value("Oat milk")
     next(b for b in at.button if b.label == "Save").click().run()
     assert _repo(at).grocery[milk].name == "Oat milk"
     assert not [b for b in at.button if b.label == "Save"]  # editor closes after saving
-    at.button(key=f"gp_e_{milk}").click().run()
     at.button(key=f"del_gro_{milk}_yes").click().run()
     assert milk not in _repo(at).grocery
     assert not at.exception
+
+
+def test_aisles_start_closed_open_on_tap_and_close_again() -> None:
+    at = _run("grocery")
+    at.session_state["g_open"] = set()
+    at.run()
+    milk = _id(at, "Milk")
+    assert _names_in_order(at) == []
+    at.button(key="gaisle_dairy").click().run()
+    assert _names_in_order(at) == ["Milk"]  # only the tapped aisle
+    at.button(key=f"gp_a_{milk}").click().run()
+    assert _names_in_order(at) == ["Milk"]  # stays open although its header text changed
+    assert "1 in trolley" in at.button(key="gaisle_dairy").label
+    at.button(key="gaisle_dairy").click().run()
+    assert _names_in_order(at) == []
+
+
+def test_search_shows_matches_without_opening_aisles() -> None:
+    at = _run("grocery")
+    at.session_state["g_open"] = set()
+    at.run()
+    at.text_input(key="g_q").set_value("bre").run()
+    assert _names_in_order(at) == ["Bread"]
