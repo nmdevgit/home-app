@@ -1,4 +1,4 @@
-"""Grocery, Woolworths-style: browse by aisle (product cards), a trolley view, multi-add."""
+"""Grocery: add at the top, a compact A-Z list per aisle (edit on the row), a trolley view."""
 from __future__ import annotations
 
 import re
@@ -25,6 +25,7 @@ from ui.money import format_cents, parse_cents
 
 LIMIT = 300
 VIEW_KEY = "g_view"
+EDIT_KEY = "g_edit"  # id of the row whose editor is open
 CATS: tuple[tuple[str, str, str], ...] = (
     ("all", "All", ":material/apps:"),
     ("produce", "Fruit & veg", ":material/nutrition:"),
@@ -188,17 +189,21 @@ def _clear_trolley(repo: Repository) -> None:
 
 def _save(repo: Repository, item_id: str, key: str) -> None:
     get = st.session_state.get
-    run(repo.update_grocery, item_id, name=get(f"{key}_n", ""),
-        quantity=get(f"{key}_q", ""), category=get(f"{key}_c", "other"), ok="Item saved.")
+    if run(repo.update_grocery, item_id, name=get(f"{key}_n", ""),
+           quantity=get(f"{key}_q", ""), category=get(f"{key}_c", "other"), ok="Item saved."):
+        st.session_state.pop(EDIT_KEY, None)  # stays open on failure so nothing typed is lost
 
 
-# ---- shop (browse) view -----------------------------------------------------------------------
+def _toggle_edit(item_id: str) -> None:
+    if st.session_state.get(EDIT_KEY) == item_id:
+        st.session_state.pop(EDIT_KEY)
+    else:
+        st.session_state[EDIT_KEY] = item_id
+
+
+# ---- shop (list) view -------------------------------------------------------------------------
 def _stepper(repo: Repository, item: GroceryItem) -> None:
     qty = qty_of(item)
-    if qty is None:  # a free-text quantity like "500g": just allow taking it out again
-        st.button("In trolley", icon=":material/check:", key=f"gp_x_{item.id}",
-                  on_click=_out_of_trolley, args=(repo, item.id), width="stretch")
-        return
     minus, mid, plus = st.columns([1, 1, 1], vertical_alignment="center", gap="small")
     minus.button("", icon=":material/remove:", key=f"gp_m_{item.id}", on_click=_step,
                  args=(repo, item, -1), width="stretch", help="One less")
@@ -207,20 +212,51 @@ def _stepper(repo: Repository, item: GroceryItem) -> None:
                 args=(repo, item, 1), width="stretch", help="One more")
 
 
-def _product(repo: Repository, item: GroceryItem) -> None:
+def _row(repo: Repository, item: GroceryItem) -> None:
+    """One line: tick (into / out of the trolley), name, edit button; editor opens underneath."""
     suffix = "__in" if item.checked else ""
-    with st.container(key=f"pcard_{item.id}{suffix}"):
-        st.markdown(f"**{item.name}**")
-        sub = [item.quantity] if item.quantity else []
-        sub.append(_CAT_NAME.get(item.category, "Other"))
-        st.caption(" · ".join(sub))
-        if item.price_cents is not None:
-            st.markdown(f"**{format_cents(item.price_cents)}**")
-        if item.checked:
-            _stepper(repo, item)
-        else:
-            st.button("", icon=":material/add:", key=f"gp_a_{item.id}", on_click=_to_trolley,
-                      args=(repo, item.id), width="stretch", help="Add to trolley")
+    with st.container(key=f"grow_{item.id}{suffix}"):
+        with st.container(horizontal=True, vertical_alignment="center", key=f"gline_{item.id}"):
+            if item.checked:
+                st.button("", icon=":material/check_circle:", key=f"gp_x_{item.id}",
+                          on_click=_out_of_trolley, args=(repo, item.id),
+                          help=f"Take {item.name} out of the trolley")
+            else:
+                st.button("", icon=":material/radio_button_unchecked:", key=f"gp_a_{item.id}",
+                          on_click=_to_trolley, args=(repo, item.id),
+                          help=f"Put {item.name} in the trolley")
+            detail = [item.quantity.strip()] if item.quantity.strip() else []
+            if item.price_cents is not None:
+                detail.append(format_cents(item.price_cents))
+            tail = f" :gray[· {' · '.join(detail)}]" if detail else ""
+            st.markdown(f"**{item.name}**{tail}", width="stretch")
+            st.button("", icon=":material/more_vert:", key=f"gp_e_{item.id}",
+                      on_click=_toggle_edit, args=(item.id,), help=f"Edit or delete {item.name}")
+        if st.session_state.get(EDIT_KEY) == item.id:
+            _edit(repo, item)
+
+
+def _list(repo: Repository, shown: list[GroceryItem]) -> None:
+    """Rows grouped by aisle, A-Z inside each; ticking an item never moves it."""
+    with st.container(key="g_list"):
+        for cat in CATEGORY_ORDER:
+            group = sorted((i for i in shown if i.category == cat),
+                           key=lambda i: (i.name.casefold(), i.created_at))
+            if not group:
+                continue
+            theme.section(_CAT_NAME[cat], len(group))
+            for item in group:
+                _row(repo, item)
+
+
+def _add_form(repo: Repository) -> None:
+    form_key = gkey("g", "g_names")
+    with st.container(key="card_g_add"), st.form(f"form_{form_key}", border=False,
+                                                 clear_on_submit=True):
+        st.text_input("Add item", key=form_key, placeholder="e.g. milk, 2 bread")
+        aisle_picker(f"{form_key}_aisle")
+        st.form_submit_button("Add to list", type="primary", icon=":material/add:",
+                              width="stretch", on_click=_add_many, args=(repo, form_key))
 
 
 def _frequent(repo: Repository) -> None:
@@ -266,22 +302,18 @@ def _cart_bar(items: list[GroceryItem]) -> None:
 
 
 def _shop(repo: Repository, items: list[GroceryItem]) -> None:
+    _add_form(repo)
     query = st.text_input("Search the list", key="g_q", placeholder="Search your list",
                           icon=":material/search:", label_visibility="collapsed")
     with st.container(key="g_cats"):
         cat = st.pills("Aisle", [c[0] for c in CATS], default="all", key="g_cat",
                        selection_mode="single", format_func=_CAT_LABEL.get,
                        label_visibility="collapsed") or "all"
-    _frequent(repo)
     needle = query.strip().lower()
     shown = [i for i in items
              if (cat == "all" or i.category == cat) and needle in i.name.lower()]
-    shown.sort(key=lambda i: (i.checked, CATEGORY_ORDER.index(i.category), i.created_at))
-    theme.section("Your list", len(shown))
     if shown:
-        with st.container(horizontal=True, key="pgrid"):
-            for item in shown:
-                _product(repo, item)
+        _list(repo, shown)
     elif needle:
         theme.empty("Not on your list", f"Add '{query.strip()[:40]}' below.")
         aisle_key = f"g_aisle_{needle}"  # per search, so a pick never carries over
@@ -290,26 +322,13 @@ def _shop(repo: Repository, items: list[GroceryItem]) -> None:
                   key="g_add_query", on_click=_add_one, args=(repo, query.strip(), aisle_key),
                   width="stretch")
     else:
-        theme.empty("Nothing here yet", "Add items below, or pick from Frequently bought.")
-    form_key = gkey("g", "g_names")
-    with st.expander("Add items (several at once)", icon=":material/playlist_add:",
-                     expanded=not items):
-        with st.form(f"form_{form_key}", border=False, clear_on_submit=True):
-            st.text_area("Items", key=form_key, height=90, label_visibility="collapsed",
-                         placeholder="milk, 2 bread, 500g mince\n(commas or new lines)")
-            aisle_picker(f"{form_key}_aisle")
-            st.form_submit_button("Add to list", type="primary", icon=":material/add:",
-                                  width="stretch", on_click=_add_many, args=(repo, form_key))
+        theme.empty("Nothing here yet", "Add an item above, or pick from Frequently bought.")
+    _frequent(repo)
     text = list_as_text(items)
     if text:
         with st.expander("Copy list as text", icon=":material/content_copy:"):
             st.caption("Tap the copy icon in the corner, then paste it into a message.")
             st.code(text, language=None)
-    if items:
-        with st.expander("Edit or delete items", icon=":material/edit:"):
-            for item in items:
-                st.caption(item.name)
-                _edit(repo, item)
     _cart_bar(items)
     st.markdown('<div class="hh-cart-spacer">&nbsp;</div>', unsafe_allow_html=True)
 

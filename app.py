@@ -33,7 +33,7 @@ def _nav_links(pages: dict[str, st.Page]) -> None:
         st.page_link(page, label=page.title, icon=page.icon, width="stretch")
 
 
-def _chrome(pages: dict[str, st.Page]) -> None:
+def _chrome(pages: dict[str, st.Page], here: str) -> None:
     """Desktop: left sidebar. Phone: slim rail (same 5 items) with a round "+" at its top.
 
     CSS decides which is visible; both exist in the DOM. Only one "+" can be clicked per run.
@@ -49,7 +49,7 @@ def _chrome(pages: dict[str, st.Page]) -> None:
     if add_side or add_rail:
         repo, me = state.current_repo(), state.current_user()
         if repo is not None and me is not None:
-            quick_dialog.quick_add(repo, me)
+            quick_dialog.quick_add(repo, me, "Grocery" if here == "Grocery" else "Task")
 
 
 def main() -> None:
@@ -95,7 +95,7 @@ def main() -> None:
                          url_path=default_row[3])
     current = st.navigation([*pages.values(), alias_page], position="hidden")
     current.run()
-    _chrome(pages)
+    _chrome(pages, current.title)
 
 
 main()

@@ -11,7 +11,7 @@ def _aisles(at: AppTest) -> dict[str, str]:
 
 
 def _add_on_page(at: AppTest, text: str) -> None:
-    at.text_area(key="g_names_0").set_value(text)
+    at.text_input(key="g_names_0").set_value(text)
     next(b for b in at.button if b.label == "Add to list").click().run()
 
 

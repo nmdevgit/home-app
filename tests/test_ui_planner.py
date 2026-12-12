@@ -45,7 +45,7 @@ def _repo(at: AppTest) -> FakeRepo:
 
 def test_nav_has_exactly_five_items() -> None:
     assert nav.TABS == ("today", "tasks", "grocery", "calendar", "more")
-    assert nav.APP_VERSION == "r7-shortcuts"
+    assert nav.APP_VERSION == "r8-grocery-list"
     for gone in ("agenda", "bills", "templates", "goals"):
         assert gone not in nav.url_paths()
 
@@ -96,12 +96,12 @@ def test_complete_then_undo_checkbox_is_fresh() -> None:
 
 def test_grocery_multi_add_clears_and_lists() -> None:
     at = _run("grocery")
-    at.text_area(key="g_names_0").set_value("eggs, 2 apples\nbutter")
+    at.text_input(key="g_names_0").set_value("eggs, 2 apples\nbutter")
     next(b for b in at.button if b.label == "Add to list").click().run()
     names = sorted(g.name.lower() for g in _repo(at).grocery.values())
     assert {"eggs", "apples", "butter"} <= set(names)
     ids = {g.name.lower(): g.id for g in _repo(at).grocery.values()}
-    assert at.button(key=f"gp_a_{ids['eggs']}")  # shows up as a product card straight away
+    assert at.button(key=f"gp_a_{ids['eggs']}")  # shows up as a row straight away
 
 
 def test_trolley_flow_total_price_and_delete_refresh() -> None:
@@ -110,9 +110,9 @@ def test_trolley_flow_total_price_and_delete_refresh() -> None:
     milk = next(g for g in repo.grocery.values() if g.name == "Milk")
     at.button(key=f"gp_a_{milk.id}").click().run()
     assert repo.grocery[milk.id].checked
+    at.button(key="g_open_trolley").click().run()
     at.button(key=f"gp_p_{milk.id}").click().run()
     assert repo.grocery[milk.id].quantity == "3"
-    at.button(key="g_open_trolley").click().run()
     assert any("1 item" in m.value and "1 without price" in m.value for m in at.markdown)
     at.text_input(key=f"g_price_{milk.id}_None").set_value("$3.50").run()
     assert repo.grocery[milk.id].price_cents == 350

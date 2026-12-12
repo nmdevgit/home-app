@@ -86,7 +86,7 @@
 /* ---- surfaces ---- */
 .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] { background: var(--hh-bg); }
 [data-testid="stSidebar"] > div, [data-testid="stSidebarContent"] { background: var(--hh-surface); }
-[class*="st-key-card_"], .hh-tile, .hh-hero2, [class*="st-key-pcard_"], [class*="st-key-trow_"] {
+[class*="st-key-card_"], .hh-tile, .hh-hero2, [class*="st-key-trow_"] {
   background: var(--hh-surface); box-shadow: var(--hh-shadow); border-color: var(--hh-line);
 }
 [class*="st-key-card_"] { transition: box-shadow 0.25s var(--hh-ease), border-color 0.25s var(--hh-ease); }
@@ -180,19 +180,17 @@
 }
 
 /* ---- Grocery keeps its own green identity (selected states, trolley, + buttons) ---- */
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) button[role="radio"][aria-checked="true"] {
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) button[role="radio"][aria-checked="true"] {
   color: var(--hh-shop-text); background: var(--hh-shop-soft); border-color: var(--hh-shop);
 }
 /* the older green rule only matched exactly "stBaseButton-primary"; form submits ("...FormSubmit") need it too */
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] {
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] {
   background: var(--hh-shop); background: linear-gradient(135deg, var(--hh-shop), var(--hh-shop-2)); box-shadow: 0 10px 20px -12px var(--hh-shop);
 }
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"],
-.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-pgrid"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] p {
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"],
+.stApp:has([class*="st-key-g_cats"], [class*="st-key-trow_"], [class*="st-key-g_list"], [class*="st-key-card_trolley_total"]) [data-testid^="stBaseButton-primary"] p {
   color: var(--hh-on-shop);
 }
-[class*="st-key-pcard_"] [data-testid="stBaseButton-secondary"], [class*="st-key-pcard_"] [data-testid="stBaseButton-secondary"] p { color: var(--hh-on-shop); }
-[class*="st-key-pcard_"][class*="__in"] [data-testid="stBaseButton-secondary"], [class*="st-key-pcard_"][class*="__in"] [data-testid="stBaseButton-secondary"] p { color: var(--hh-shop-text); }
 .hh-total { color: var(--hh-shop-text); }
 
 /* accent-toned badges ("Tomorrow", "Event"...) read as text on a tint, so they use the darker text token */
