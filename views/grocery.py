@@ -40,6 +40,7 @@ CATS: tuple[tuple[str, str, str], ...] = (
 _CAT_LABEL = {key: f"{icon} {label}" for key, label, icon in CATS}
 _CAT_NAME = {key: label for key, label, _ in CATS}
 _COUNT = re.compile(r"^\d{1,2}$")
+AUTO_AISLE = "auto"
 
 
 # ---- pure helpers -------------------------------------------------------------------------
@@ -82,6 +83,18 @@ def list_as_text(items: list[GroceryItem]) -> str:
     return "\n".join(lines)
 
 
+def aisle_picker(key: str) -> None:
+    """'Aisle' dropdown for new items; Auto keeps the guess made from each item's name."""
+    st.selectbox("Aisle", (AUTO_AISLE, *CATEGORY_ORDER), key=key,
+                 format_func=lambda c: _CAT_NAME.get(c, "Auto (guess from name)"))
+
+
+def chosen_aisle(key: str, guessed: str) -> str:
+    """The aisle picked in aisle_picker(key), or the guess when it was left on Auto."""
+    picked = st.session_state.get(key, AUTO_AISLE)
+    return guessed if picked == AUTO_AISLE else picked
+
+
 # ---- callbacks (each mutates the repo; the next run re-queries) -------------------------------
 def _add_many(repo: Repository, key: str) -> None:
     pieces = split_items(str(st.session_state.get(key, "")))
@@ -90,16 +103,17 @@ def _add_many(repo: Repository, key: str) -> None:
     added = 0
     for piece in pieces:
         parsed = parse_quick_grocery(piece)
-        if run(repo.add_grocery, parsed.name, parsed.quantity, parsed.category):
+        category = chosen_aisle(f"{key}_aisle", parsed.category)
+        if run(repo.add_grocery, parsed.name, parsed.quantity, category):
             added += 1
     if added:
         st.session_state["_flash"] = [("ok", f"Added {added} item{'s' if added != 1 else ''}.")]
 
 
-def _add_one(repo: Repository, text: str) -> None:
+def _add_one(repo: Repository, text: str, aisle_key: str) -> None:
     parsed = parse_quick_grocery(text)
-    run(repo.add_grocery, parsed.name, parsed.quantity, parsed.category,
-        ok=f"Added {parsed.name}.")
+    run(repo.add_grocery, parsed.name, parsed.quantity,
+        chosen_aisle(aisle_key, parsed.category), ok=f"Added {parsed.name}.")
 
 
 def _to_trolley(repo: Repository, item_id: str) -> None:
@@ -270,8 +284,10 @@ def _shop(repo: Repository, items: list[GroceryItem]) -> None:
                 _product(repo, item)
     elif needle:
         theme.empty("Not on your list", f"Add '{query.strip()[:40]}' below.")
+        aisle_key = f"g_aisle_{needle}"  # per search, so a pick never carries over
+        aisle_picker(aisle_key)
         st.button(f"Add {query.strip()[:40]}", icon=":material/add:", type="primary",
-                  key="g_add_query", on_click=_add_one, args=(repo, query.strip()),
+                  key="g_add_query", on_click=_add_one, args=(repo, query.strip(), aisle_key),
                   width="stretch")
     else:
         theme.empty("Nothing here yet", "Add items below, or pick from Frequently bought.")
@@ -281,6 +297,7 @@ def _shop(repo: Repository, items: list[GroceryItem]) -> None:
         with st.form(f"form_{form_key}", border=False, clear_on_submit=True):
             st.text_area("Items", key=form_key, height=90, label_visibility="collapsed",
                          placeholder="milk, 2 bread, 500g mince\n(commas or new lines)")
+            aisle_picker(f"{form_key}_aisle")
             st.form_submit_button("Add to list", type="primary", icon=":material/add:",
                                   width="stretch", on_click=_add_many, args=(repo, form_key))
     text = list_as_text(items)

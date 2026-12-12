@@ -127,19 +127,23 @@ def _task(repo: Repository, me: str) -> None:
 def _grocery(repo: Repository) -> None:
     text = st.text_area("Items", key=_k("g_items"), height=110,
                         placeholder="milk, 2 bread, 500g mince\n(commas or new lines)")
-    from views.grocery import split_items  # local import: views import this module's siblings
+    # local import: views import this module's siblings
+    from views.grocery import aisle_picker, chosen_aisle, split_items
 
+    aisle_picker(_k("g_aisle"))
     parsed = [parse_quick_grocery(p) for p in split_items(text)]
+    aisles = [chosen_aisle(_k("g_aisle"), p.category) for p in parsed]
     if parsed:
         st.caption("This will be added as:")
         theme.pills(*(theme.badge(f"{p.quantity + ' ' if p.quantity else ''}{p.name[:24]} "
-                                  f"· {p.category}") for p in parsed[:10]))
+                                  f"· {a}") for p, a in zip(parsed[:10], aisles, strict=False)))
     done, more = _buttons("Add to list")
     if done or more:
         if not parsed:
             st.error("Type at least one item.")
             return
-        ok = sum(1 for p in parsed if run(repo.add_grocery, p.name, p.quantity, p.category))
+        ok = sum(1 for p, a in zip(parsed, aisles, strict=True)
+                 if run(repo.add_grocery, p.name, p.quantity, a))
         if ok:
             _finish(f"Added {ok} item{'s' if ok != 1 else ''} to the list", more)
         else:
